@@ -7,3 +7,4 @@ riderModule.iml
 *.DotSettings.user
 App/Demo/Demo.Rag.Seed/source-files/*.md
 App/Demo/*.json
+.roo/
