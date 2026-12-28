@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using iSukces.Llm.Common.Domain;
+using iSukces.Llm.Common.Hosts;
 
 namespace iSukces.Llm.Common;
 
@@ -110,6 +111,9 @@ public class LlmClient : IDisposable
     {
         ArgumentNullException.ThrowIfNull(conversation);
 
+        // Funkcje nieobsługiwane przez hosta są zgłaszane jawnie, a nie pomijane po cichu.
+        _protocol.EnsureConversationSupported(conversation);
+
         var requestJson = _protocol.Serialize(conversation, true);
         var responseJson = await SendJsonAsync(HttpMethod.Post, _protocol.ChatCompletionsPath, requestJson, cancellationToken)
             .ConfigureAwait(false);
@@ -129,6 +133,8 @@ public class LlmClient : IDisposable
     /// </summary>
     public async Task<List<LlmModel>> GetModelsAsync(CancellationToken cancellationToken)
     {
+        _protocol.EnsureSupported(LlmHostCapabilities.ModelsList);
+
         var responseJson = await SendJsonAsync(HttpMethod.Get, _protocol.ModelsPath, null, cancellationToken)
             .ConfigureAwait(false);
         return _protocol.DeserializeModels(responseJson);

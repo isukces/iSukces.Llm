@@ -1,6 +1,7 @@
 ﻿using iSukces.Llm.Bielik.Model;
 using iSukces.Llm.Common;
 using iSukces.Llm.Common.Domain;
+using iSukces.Llm.Common.Hosts;
 using iSukces.Llm.Common.Schema;
 
 namespace iSukces.Llm.Bielik;
@@ -13,6 +14,14 @@ public sealed class BielikProtocol : ILlmProtocol
     }
 
     public ServerType ServerType { get; set; }
+
+    /// <summary>
+    ///     Profil hosta obsługiwanego przez ten adapter. Wariant LM Studio korzysta z profilu
+    ///     LM Studio, wariant ogólny - z profilu hosta zgodnego z API OpenAI.
+    /// </summary>
+    public LlmHostProfile HostProfile => ServerType == ServerType.LmStudio
+        ? LlmHostProfiles.LmStudio
+        : LlmHostProfiles.OpenAiCompatible;
     /*private static LlmChatResponseChoiceMessageToolsCallFuntion? Convert(BielikLlmChatResponseChoiceMessageToolsCallFuntion? src)
     {
         if (src is null) return null;
@@ -106,9 +115,7 @@ public sealed class BielikProtocol : ILlmProtocol
 
     public JSchemaFeatures GetFeatures()
     {
-        if (ServerType == ServerType.LmStudio)
-            return JSchemaFeatures.DoNotUseReferences;
-        return JSchemaFeatures.Default;
+        return HostProfile.SchemaFeatures;
     }
 }
 

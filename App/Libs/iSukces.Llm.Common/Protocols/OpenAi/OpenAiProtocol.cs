@@ -1,5 +1,7 @@
+using System;
 using System.Linq;
 using iSukces.Llm.Common.Domain;
+using iSukces.Llm.Common.Hosts;
 using iSukces.Llm.Common.Schema;
 
 namespace iSukces.Llm.Common.Protocols.OpenAi;
@@ -12,6 +14,20 @@ namespace iSukces.Llm.Common.Protocols.OpenAi;
 /// </summary>
 public sealed class OpenAiProtocol : ILlmProtocol
 {
+    private readonly LlmHostProfile _hostProfile;
+
+    /// <summary>
+    ///     Tworzy adapter protokołu zgodnego z API OpenAI dla hosta o podanym profilu.
+    ///     Domyślnie używany jest profil oficjalnego API OpenAI.
+    /// </summary>
+    public OpenAiProtocol(LlmHostProfile? hostProfile = null)
+    {
+        _hostProfile = hostProfile ?? LlmHostProfiles.OpenAi;
+    }
+
+    /// <inheritdoc />
+    public LlmHostProfile HostProfile => _hostProfile;
+
     /// <summary>
     ///     Ścieżka wywołania rozmowy.
     /// </summary>
@@ -28,7 +44,7 @@ public sealed class OpenAiProtocol : ILlmProtocol
     /// </summary>
     public JSchemaFeatures GetFeatures()
     {
-        return JSchemaFeatures.DoNotUseReferences;
+        return _hostProfile.SchemaFeatures;
     }
 
     /// <summary>

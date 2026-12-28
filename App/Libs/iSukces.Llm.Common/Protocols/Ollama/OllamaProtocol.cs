@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using iSukces.Llm.Common.Domain;
+using iSukces.Llm.Common.Hosts;
 using iSukces.Llm.Common.Schema;
 
 namespace iSukces.Llm.Common.Protocols.Ollama;
@@ -14,6 +15,19 @@ namespace iSukces.Llm.Common.Protocols.Ollama;
 /// </summary>
 public sealed class OllamaProtocol : ILlmProtocol
 {
+    private readonly LlmHostProfile _hostProfile;
+
+    /// <summary>
+    ///     Tworzy adapter natywnego protokołu Ollama dla hosta o podanym profilu.
+    /// </summary>
+    public OllamaProtocol(LlmHostProfile? hostProfile = null)
+    {
+        _hostProfile = hostProfile ?? LlmHostProfiles.Ollama;
+    }
+
+    /// <inheritdoc />
+    public LlmHostProfile HostProfile => _hostProfile;
+
     /// <summary>
     ///     Ścieżka wywołania rozmowy w natywnym API Ollama.
     /// </summary>
@@ -31,7 +45,7 @@ public sealed class OllamaProtocol : ILlmProtocol
     /// </summary>
     public JSchemaFeatures GetFeatures()
     {
-        return JSchemaFeatures.Default;
+        return _hostProfile.SchemaFeatures;
     }
 
     /// <summary>

@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using iSukces.Llm.Common.Domain;
+using iSukces.Llm.Common.Hosts;
+using iSukces.Llm.Common.Schema;
 
 namespace iSukces.Llm.Common;
 
@@ -7,6 +9,51 @@ public interface ILlmProtocol
 {
     TOut DeserializeChatResponse(string json);
     string Serialize<T>(T obj, bool humanFriendly = false);
+
+    /// <summary>
+    ///     Profil hosta obsługiwanego przez ten protokół. Opisuje potwierdzone możliwości
+    ///     hosta, jego domyślny adres bazowy oraz wymagania wobec generatora schematów.
+    /// </summary>
+    LlmHostProfile HostProfile => LlmHostProfiles.OpenAiCompatible;
+
+    /// <summary>
+    ///     Cechy generatora schematów JSON wymagane przez hosta.
+    ///     Domyślnie pochodzą z profilu hosta.
+    /// </summary>
+    JSchemaFeatures GetFeatures() => HostProfile.SchemaFeatures;
+
+    /// <summary>
+    ///     Sprawdza, czy host udostępnia wskazaną możliwość. Gdy jej nie udostępnia,
+    ///     zgłaszany jest <see cref="LlmUnsupportedFeatureException" /> - brakujące możliwości
+    ///     nie są obiecywane domyślnie.
+    /// </summary>
+    void EnsureSupported(LlmHostCapabilities capability)
+    {
+        var profile = HostProfile;
+        if (!profile.Supports(capability))
+            throw new LlmUnsupportedFeatureException(profile, capability);
+    }
+
+    /// <summary>
+    ///     Sprawdza, czy host udostępnia wszystkie funkcje wymagane przez rozmowę.
+    ///     Funkcje nieobsługiwane przez hosta powodują jawne zgłoszenie błędu zamiast
+    ///     cichego pominięcia żądanej opcji.
+    /// </summary>
+    void EnsureConversationSupported(Conversation conversation)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+
+        EnsureSupported(LlmHostCapabilities.Chat);
+
+        if (conversation.Tools.Length > 0)
+            EnsureSupported(LlmHostCapabilities.Tools);
+
+        if (conversation.ToolChoice != ToolChoice.Empty)
+            EnsureSupported(LlmHostCapabilities.ToolChoice);
+
+        if (conversation.ResponseFormat is not null)
+            EnsureSupported(LlmHostCapabilities.StructuredResponse);
+    }
 
     /// <summary>
     ///     Ścieżka wywołania rozmowy, dołączana do adresu bazowego hosta.
