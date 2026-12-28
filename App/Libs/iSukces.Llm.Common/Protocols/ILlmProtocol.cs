@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using iSukces.Llm.Common.Domain;
 
 namespace iSukces.Llm.Common;
@@ -33,5 +34,15 @@ public interface ILlmProtocol
     ConversationResponse DeserializeConversationResponse(string json)
     {
         throw new NotSupportedException($"Protokół {GetType().Name} nie obsługuje modelu domenowego rozmowy.");
+    }
+
+    /// <summary>
+    ///     Deserializuje odpowiedź listy modeli do postaci wspólnej dla hostów.
+    ///     Domyślnie zakładany jest format API OpenAI (obiekt z tablicą <c>data</c>).
+    /// </summary>
+    List<LlmModel> DeserializeModels(string json)
+    {
+        var response = JsonConvert.DeserializeObject<LlmModelsResponse>(json, LlmJsonUtils.DefaultSettings);
+        return response?.Data ?? new List<LlmModel>();
     }
 }

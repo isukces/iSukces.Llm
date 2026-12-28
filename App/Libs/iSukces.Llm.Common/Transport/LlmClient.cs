@@ -131,8 +131,7 @@ public class LlmClient : IDisposable
     {
         var responseJson = await SendJsonAsync(HttpMethod.Get, _protocol.ModelsPath, null, cancellationToken)
             .ConfigureAwait(false);
-        var result = JsonConvert.DeserializeObject<LlmModelsResponse>(responseJson, LlmJsonUtils.DefaultSettings);
-        return result?.Data ?? new List<LlmModel>();
+        return _protocol.DeserializeModels(responseJson);
     }
 
     /// <summary>

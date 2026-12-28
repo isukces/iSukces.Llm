@@ -35,6 +35,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Demo.Rag.Seed", "Demo\Demo.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Demo.OpenAi.HelloWorld", "Demo\Demo.OpenAi.HelloWorld\Demo.OpenAi.HelloWorld.csproj", "{7C1B4E52-9A3D-4F71-9C2E-5B8A6D0E4F13}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Demo.Ollama.HelloWorld", "Demo\Demo.Ollama.HelloWorld\Demo.Ollama.HelloWorld.csproj", "{2F5C1A64-9D3B-4E77-8B21-6C0A5D9E4F82}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -189,6 +191,18 @@ Global
 		{7C1B4E52-9A3D-4F71-9C2E-5B8A6D0E4F13}.Release|x64.Build.0 = Release|Any CPU
 		{7C1B4E52-9A3D-4F71-9C2E-5B8A6D0E4F13}.Release|x86.ActiveCfg = Release|Any CPU
 		{7C1B4E52-9A3D-4F71-9C2E-5B8A6D0E4F13}.Release|x86.Build.0 = Release|Any CPU
+		{2F5C1A64-9D3B-4E77-8B21-6C0A5D9E4F82}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2F5C1A64-9D3B-4E77-8B21-6C0A5D9E4F82}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2F5C1A64-9D3B-4E77-8B21-6C0A5D9E4F82}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{2F5C1A64-9D3B-4E77-8B21-6C0A5D9E4F82}.Debug|x64.Build.0 = Debug|Any CPU
+		{2F5C1A64-9D3B-4E77-8B21-6C0A5D9E4F82}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{2F5C1A64-9D3B-4E77-8B21-6C0A5D9E4F82}.Debug|x86.Build.0 = Debug|Any CPU
+		{2F5C1A64-9D3B-4E77-8B21-6C0A5D9E4F82}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2F5C1A64-9D3B-4E77-8B21-6C0A5D9E4F82}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2F5C1A64-9D3B-4E77-8B21-6C0A5D9E4F82}.Release|x64.ActiveCfg = Release|Any CPU
+		{2F5C1A64-9D3B-4E77-8B21-6C0A5D9E4F82}.Release|x64.Build.0 = Release|Any CPU
+		{2F5C1A64-9D3B-4E77-8B21-6C0A5D9E4F82}.Release|x86.ActiveCfg = Release|Any CPU
+		{2F5C1A64-9D3B-4E77-8B21-6C0A5D9E4F82}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -206,5 +220,6 @@ Global
 		{C0A7E887-13C9-442F-8830-5D22F2A1441D} = {2DAE4B65-7DB3-4789-9CF6-47A2D7240012}
 		{CF859D33-AD89-4424-9B2F-C03830FB2E8B} = {2DAE4B65-7DB3-4789-9CF6-47A2D7240012}
 		{7C1B4E52-9A3D-4F71-9C2E-5B8A6D0E4F13} = {2DAE4B65-7DB3-4789-9CF6-47A2D7240012}
+		{2F5C1A64-9D3B-4E77-8B21-6C0A5D9E4F82} = {2DAE4B65-7DB3-4789-9CF6-47A2D7240012}
 	EndGlobalSection
 EndGlobal
