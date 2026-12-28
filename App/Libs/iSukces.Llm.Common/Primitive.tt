@@ -1,4 +1,5 @@
 ﻿<#@ template language="C#" #>
+<#@ output extension=".cs" encoding="utf-8" #>
 <#@ include file="..\..\common\PrimitiveObsession.ttinclude" once="true" #>
 <#
     Config.Namespace = "iSukces.Llm.Common";
@@ -35,6 +36,21 @@
             StaticValues = [
                 new KeyValue("Auto", "auto")
                 ]
+        },
+        new ValidatedStringKey("LlmModelId")
+        {
+            ValidationExpression = "value is null || value.Trim().Length == 0 || value.Trim().Length <= 256",
+            ValidationMessage    = "Model identifier must not exceed 256 characters."
+        },
+        new ValidatedStringKey("ToolCallId")
+        {
+            ValidationExpression = "value is null || value.Trim().Length == 0 || value.Trim().Length <= 128",
+            ValidationMessage    = "Tool call identifier must not exceed 128 characters."
+        },
+        new ValidatedStringKey("ToolName")
+        {
+            ValidationExpression = "value is null || value.Trim().Length == 0 || System.Text.RegularExpressions.Regex.IsMatch(value.Trim(), \"^[A-Za-z0-9_.-]{1,64}$\")",
+            ValidationMessage    = "Tool name must contain up to 64 characters from the [A-Za-z0-9_.-] set."
         }
     };
 
@@ -59,6 +75,57 @@
         }
 
         public List<KeyValue>? StaticValues { get; set; }
+    }
+
+    /// <summary>
+    ///     Typ tekstowy z walidacją wartości w konstruktorze.
+    ///     Wartość pusta (null) jest dopuszczalna i oznacza stan "Empty".
+    /// </summary>
+    public class ValidatedStringKey : StringKey
+    {
+        public ValidatedStringKey(string name, StringComparison comparison = StringComparison.Ordinal)
+            : base(name, comparison)
+        {
+            ToStringExpression = "Value";
+        }
+
+        /// <summary>
+        ///     Wyrażenie sprawdzające poprawność wartości wejściowej.
+        /// </summary>
+        public string ValidationExpression { get; set; } = "true";
+
+        /// <summary>
+        ///     Komunikat błędu używany przy naruszeniu walidacji.
+        /// </summary>
+        public string ValidationMessage { get; set; } = "Nieprawidłowa wartość.";
+
+        protected override void WriteCodeInternal()
+        {
+            WriteLine($"public {Name}({WrappedTypeRefNullable} value)");
+            IncIndent();
+            WriteLine("{");
+            IncIndent();
+            WriteLine($"if (!({ValidationExpression}))");
+            IncIndent();
+            WriteLine($"throw new ArgumentException(\"{ValidationMessage}\", nameof(value));");
+            DecIndent();
+            WriteLine("_value = value?.Trim();");
+            DecIndent();
+            WriteLine("}");
+            DecIndent();
+            WriteLine();
+
+            WriteLine($"public override bool Equals(object? obj) => obj is {Name} x && Equals(x);")
+                .WriteLine();
+
+            WriteLine($"public bool Equals({Name} other) => {GetEqualsExpression("Value", "other.Value")};")
+                .WriteLine();
+
+            WriteLine("public override int GetHashCode() => Comparer.GetHashCode(Value);")
+                .WriteLine();
+
+            WriteIComparableAndEquatable((a, b) => $"Comparer.Compare({a}, {b})");
+        }
     }
 
     public class KeyValue(string key, string value)

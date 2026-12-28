@@ -1,5 +1,5 @@
-﻿using System.Runtime.InteropServices.JavaScript;
-using iSukces.Llm.Common;
+﻿using iSukces.Llm.Common;
+using iSukces.Llm.Common.Domain;
 
 namespace iSukces.Llm.Bielik.Model;
 
@@ -21,6 +21,28 @@ internal sealed class BielikLlmChatRequest
             a.ResponseFormat = ConvertExtraBody(chatRequest.ExtraBody);
         }
         
+        return a;
+    }
+
+    /// <summary>
+    ///     Buduje żądanie z modelu domenowego rozmowy.
+    /// </summary>
+    public static BielikLlmChatRequest From(Conversation conversation, ServerType serverType)
+    {
+        var a = new BielikLlmChatRequest
+        {
+            Messages    = BielikModelConverter.ConvertCommon(conversation.Messages, BielikChatMessage.From),
+            Tools       = BielikModelConverter.ConvertDomainTools(conversation.Tools),
+            ToolChoice  = conversation.ToolChoice,
+            Model       = conversation.Model.Value,
+            Temperature = conversation.Temperature
+        };
+
+        if (serverType == ServerType.LmStudio)
+        {
+            a.ResponseFormat = ConvertResponseFormat(conversation.ResponseFormat);
+        }
+
         return a;
     }
 
@@ -50,7 +72,26 @@ internal sealed class BielikLlmChatRequest
                 throw new NotImplementedException();
         }
     }
-   
+
+    private static object? ConvertResponseFormat(ResponseFormat? src)
+    {
+        if (src is null)
+            return null;
+
+        var schema = new JObject
+        {
+            ["name"]        = "my_schema",
+            ["strict"] = src.Strict,
+            ["schema"] = src.Schema.JObject
+        };
+        var j = new JObject
+        {
+            ["type"]        = "json_schema",
+            ["json_schema"] = schema
+        };
+        return j;
+    }
+    
 
 
     public bool ShouldSerializeTemperature()
@@ -127,6 +168,31 @@ internal sealed class BielikChatMessage : ChatMessage
             default:
                 if (arg.GetType() != typeof(ChatMessage))
                     throw new NotImplementedException(arg.GetType().FullName);
+                break;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    ///     Buduje wiadomość transportową z wiadomości modelu domenowego.
+    /// </summary>
+    public static BielikChatMessage From(ConversationMessage arg)
+    {
+        var result = new BielikChatMessage
+        {
+            Role    = arg.Role,
+            Content = arg.Content
+        };
+
+        switch (arg)
+        {
+            case ToolResultMessage tool:
+                result.ToolCallId = tool.ToolCallId.Value;
+                result.Name       = tool.ToolName.Value;
+                break;
+            case AssistantMessage assistant:
+                result.ToolCalls = BielikModelConverter.ConvertCommon(assistant.ToolCalls, BielikToolCall.Make);
                 break;
         }
 

@@ -34,7 +34,7 @@
       <DesignTime>True</DesignTime>
       <DependentUpon>Primitive.tt</DependentUpon>
     </Compile>
-    <Compile Update="_tools\ToolResultValue.Auto.cs">
+    <Compile Update="Tools\ToolResultValue.Auto.cs">
       <AutoGen>True</AutoGen>
       <DesignTime>True</DesignTime>
       <DependentUpon>ToolResultValue.Auto.tt</DependentUpon>
@@ -43,7 +43,7 @@
       <Generator>TextTemplatingFileGenerator</Generator>
       <LastGenOutput>Primitive.cs</LastGenOutput>
     </None>
-    <None Update="_tools\ToolResultValue.Auto.tt">
+    <None Update="Tools\ToolResultValue.Auto.tt">
       <Generator>TextTemplatingFileGenerator</Generator>
       <LastGenOutput>ToolResultValue.Auto.cs</LastGenOutput>
     </None>

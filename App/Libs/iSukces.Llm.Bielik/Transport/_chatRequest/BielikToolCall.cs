@@ -1,4 +1,5 @@
 ﻿using iSukces.Llm.Common;
+using iSukces.Llm.Common.Domain;
 
 namespace iSukces.Llm.Bielik.Model;
 
@@ -19,6 +20,23 @@ public class BielikToolCall
         throw new NotImplementedException();
     }
 
+    /// <summary>
+    ///     Buduje wywołanie transportowe z wywołania modelu domenowego.
+    /// </summary>
+    public static BielikToolCall Make(ToolCall call)
+    {
+        return new BielikToolCall
+        {
+            Type     = ToolType.Function,
+            Id       = call.Id.Value,
+            Function = new ToolCallFunction
+            {
+                Name      = call.Name.Value,
+                Arguments = call.Arguments
+            }
+        };
+    }
+
     internal ToolsCall ToCommonModel()
     {
         if (Type == ToolType.Function)
@@ -32,6 +50,22 @@ public class BielikToolCall
                 Name      = function.Name,
                 Arguments = function.Arguments
             };
+        }
+
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    ///     Buduje wywołanie modelu domenowego z wywołania transportowego.
+    /// </summary>
+    internal ToolCall ToDomainModel()
+    {
+        if (Type == ToolType.Function)
+        {
+            var function = Function;
+            if (function is null)
+                throw new ArgumentNullException(nameof(function));
+            return new ToolCall(new ToolCallId(Id), new ToolName(function.Name), function.Arguments);
         }
 
         throw new NotImplementedException();

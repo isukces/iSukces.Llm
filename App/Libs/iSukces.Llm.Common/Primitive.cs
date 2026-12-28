@@ -224,3 +224,228 @@ public sealed class ToolChoiceJsonConverter : JsonConverter
 
 }
 
+[JsonConverter(typeof(LlmModelIdJsonConverter))]
+public readonly struct LlmModelId: IComparable, IComparable<LlmModelId>, IComparable<string>, IEquatable<LlmModelId>, IEquatable<string>
+{
+    public LlmModelId(string? value)
+        {
+            if (!(value is null || value.Trim().Length == 0 || value.Trim().Length <= 256))
+                throw new ArgumentException("Model identifier must not exceed 256 characters.", nameof(value));
+            _value = value?.Trim();
+        }
+
+    public override bool Equals(object? obj) => obj is LlmModelId x && Equals(x);
+
+    public bool Equals(LlmModelId other) => Comparer.Equals(Value, other.Value);
+
+    public override int GetHashCode() => Comparer.GetHashCode(Value);
+
+    public bool Equals(string? other) => Comparer.Equals(Value, other ?? string.Empty);
+
+    public int CompareTo(LlmModelId other) => Comparer.Compare(Value, other.Value);
+
+    public int CompareTo(object? obj)
+    {
+        if (obj is null) return 1;
+        return obj is LlmModelId other
+            ? CompareTo(other)
+            : throw new ArgumentException($"Object must be of type {nameof(LlmModelId)}");
+    }
+
+    public int CompareTo(string? other) => Comparer.Compare(Value, other ?? string.Empty);
+
+    public override string ToString() => Value;
+
+    public static explicit operator LlmModelId(string? value) => new LlmModelId(value);
+
+    public static explicit operator string(LlmModelId value) => value.Value;
+
+    public static bool operator ==(LlmModelId left, LlmModelId right) => left.Equals(right);
+
+    public static bool operator !=(LlmModelId left, LlmModelId right) => !left.Equals(right);
+
+    private readonly string? _value;
+
+    public string Value => _value ?? string.Empty;
+
+    public static LlmModelId Empty { get; } = new LlmModelId(null);
+
+    public bool IsEmpty => string.IsNullOrEmpty(_value);
+
+    public static StringComparer Comparer => StringComparer.Ordinal;
+
+}
+
+public sealed class LlmModelIdJsonConverter : JsonConverter
+{
+    public override bool CanConvert(Type objectType) => objectType == typeof(LlmModelId);
+
+    public override object? ReadJson(JsonReader reader, Type objectType, object? existingValue, JsonSerializer serializer)
+    {
+        return reader.Value switch
+        {
+            string stringValue => new LlmModelId(stringValue),
+            null => LlmModelId.Empty,
+            _ => throw new NotImplementedException()
+        };
+    }
+
+    public override void WriteJson(JsonWriter writer, object? value, JsonSerializer serializer)
+    {
+        if (value is null)
+            throw new NullReferenceException("value is null");
+        writer.WriteValue(((LlmModelId)value).Value);
+    }
+
+}
+
+[JsonConverter(typeof(ToolCallIdJsonConverter))]
+public readonly struct ToolCallId: IComparable, IComparable<string>, IComparable<ToolCallId>, IEquatable<string>, IEquatable<ToolCallId>
+{
+    public ToolCallId(string? value)
+        {
+            if (!(value is null || value.Trim().Length == 0 || value.Trim().Length <= 128))
+                throw new ArgumentException("Tool call identifier must not exceed 128 characters.", nameof(value));
+            _value = value?.Trim();
+        }
+
+    public override bool Equals(object? obj) => obj is ToolCallId x && Equals(x);
+
+    public bool Equals(ToolCallId other) => Comparer.Equals(Value, other.Value);
+
+    public override int GetHashCode() => Comparer.GetHashCode(Value);
+
+    public bool Equals(string? other) => Comparer.Equals(Value, other ?? string.Empty);
+
+    public int CompareTo(ToolCallId other) => Comparer.Compare(Value, other.Value);
+
+    public int CompareTo(object? obj)
+    {
+        if (obj is null) return 1;
+        return obj is ToolCallId other
+            ? CompareTo(other)
+            : throw new ArgumentException($"Object must be of type {nameof(ToolCallId)}");
+    }
+
+    public int CompareTo(string? other) => Comparer.Compare(Value, other ?? string.Empty);
+
+    public override string ToString() => Value;
+
+    public static explicit operator ToolCallId(string? value) => new ToolCallId(value);
+
+    public static explicit operator string(ToolCallId value) => value.Value;
+
+    public static bool operator ==(ToolCallId left, ToolCallId right) => left.Equals(right);
+
+    public static bool operator !=(ToolCallId left, ToolCallId right) => !left.Equals(right);
+
+    private readonly string? _value;
+
+    public string Value => _value ?? string.Empty;
+
+    public static ToolCallId Empty { get; } = new ToolCallId(null);
+
+    public bool IsEmpty => string.IsNullOrEmpty(_value);
+
+    public static StringComparer Comparer => StringComparer.Ordinal;
+
+}
+
+public sealed class ToolCallIdJsonConverter : JsonConverter
+{
+    public override bool CanConvert(Type objectType) => objectType == typeof(ToolCallId);
+
+    public override object? ReadJson(JsonReader reader, Type objectType, object? existingValue, JsonSerializer serializer)
+    {
+        return reader.Value switch
+        {
+            string stringValue => new ToolCallId(stringValue),
+            null => ToolCallId.Empty,
+            _ => throw new NotImplementedException()
+        };
+    }
+
+    public override void WriteJson(JsonWriter writer, object? value, JsonSerializer serializer)
+    {
+        if (value is null)
+            throw new NullReferenceException("value is null");
+        writer.WriteValue(((ToolCallId)value).Value);
+    }
+
+}
+
+[JsonConverter(typeof(ToolNameJsonConverter))]
+public readonly struct ToolName: IComparable, IComparable<string>, IComparable<ToolName>, IEquatable<string>, IEquatable<ToolName>
+{
+    public ToolName(string? value)
+        {
+            if (!(value is null || value.Trim().Length == 0 || System.Text.RegularExpressions.Regex.IsMatch(value.Trim(), "^[A-Za-z0-9_.-]{1,64}$")))
+                throw new ArgumentException("Tool name must contain up to 64 characters from the [A-Za-z0-9_.-] set.", nameof(value));
+            _value = value?.Trim();
+        }
+
+    public override bool Equals(object? obj) => obj is ToolName x && Equals(x);
+
+    public bool Equals(ToolName other) => Comparer.Equals(Value, other.Value);
+
+    public override int GetHashCode() => Comparer.GetHashCode(Value);
+
+    public bool Equals(string? other) => Comparer.Equals(Value, other ?? string.Empty);
+
+    public int CompareTo(ToolName other) => Comparer.Compare(Value, other.Value);
+
+    public int CompareTo(object? obj)
+    {
+        if (obj is null) return 1;
+        return obj is ToolName other
+            ? CompareTo(other)
+            : throw new ArgumentException($"Object must be of type {nameof(ToolName)}");
+    }
+
+    public int CompareTo(string? other) => Comparer.Compare(Value, other ?? string.Empty);
+
+    public override string ToString() => Value;
+
+    public static explicit operator ToolName(string? value) => new ToolName(value);
+
+    public static explicit operator string(ToolName value) => value.Value;
+
+    public static bool operator ==(ToolName left, ToolName right) => left.Equals(right);
+
+    public static bool operator !=(ToolName left, ToolName right) => !left.Equals(right);
+
+    private readonly string? _value;
+
+    public string Value => _value ?? string.Empty;
+
+    public static ToolName Empty { get; } = new ToolName(null);
+
+    public bool IsEmpty => string.IsNullOrEmpty(_value);
+
+    public static StringComparer Comparer => StringComparer.Ordinal;
+
+}
+
+public sealed class ToolNameJsonConverter : JsonConverter
+{
+    public override bool CanConvert(Type objectType) => objectType == typeof(ToolName);
+
+    public override object? ReadJson(JsonReader reader, Type objectType, object? existingValue, JsonSerializer serializer)
+    {
+        return reader.Value switch
+        {
+            string stringValue => new ToolName(stringValue),
+            null => ToolName.Empty,
+            _ => throw new NotImplementedException()
+        };
+    }
+
+    public override void WriteJson(JsonWriter writer, object? value, JsonSerializer serializer)
+    {
+        if (value is null)
+            throw new NullReferenceException("value is null");
+        writer.WriteValue(((ToolName)value).Value);
+    }
+
+}
+

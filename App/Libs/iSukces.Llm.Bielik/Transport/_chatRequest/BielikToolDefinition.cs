@@ -1,4 +1,5 @@
-﻿using iSukces.Llm.Common;
+using iSukces.Llm.Common;
+using ToolSpec = iSukces.Llm.Common.Domain.ToolSpec;
 
 namespace iSukces.Llm.Bielik.Model;
 
@@ -16,6 +17,23 @@ internal class BielikToolDefinition
         }
 
         throw new NotImplementedException();
+    }
+
+    /// <summary>
+    ///     Buduje definicję transportową z definicji modelu domenowego.
+    /// </summary>
+    public static BielikToolDefinition FromDomainModel(ToolSpec definition)
+    {
+        return new BielikToolDefinition
+        {
+            Type     = ToolType.Function,
+            Function = new ToolFunction
+            {
+                Name        = definition.Name.Value,
+                Description = definition.Description,
+                Parameters  = BielikParameter.From(definition.Parameters)
+            }
+        };
     }
 
     public ToolType     Type     { get; set; }
