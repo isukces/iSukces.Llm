@@ -1,6 +1,7 @@
 ﻿using Demo.Common;
 using iSukces.Llm.Bielik;
 using iSukces.Llm.Common;
+using iSukces.Llm.Common.Tools.Execution;
 
 namespace Demo.FunctionCall.QubicSquare;
 
@@ -44,7 +45,13 @@ internal static class Program
         {
             choice.Message.Content = "";
             request.AppendMessage(choice.Message);
-            request.EvaluateToolsCalls(choice.Message);
+
+            // Mechanizm wykonania jest wydzielony od definicji narzędzia.
+            var executor = LegacyToolExecutor.FromTools(request.Tools);
+            var results  = LegacyToolExecutor.Execute(executor, choice.Message.ToolCalls);
+            foreach (var result in results)
+                request.AppendMessage(result);
+
             obj    = await client.CallCompletions(request);
             choice = obj.Choices[0];
         }

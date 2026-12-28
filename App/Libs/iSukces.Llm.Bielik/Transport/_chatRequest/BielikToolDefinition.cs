@@ -1,4 +1,5 @@
 using iSukces.Llm.Common;
+using iSukces.Llm.Common.Schema;
 using ToolSpec = iSukces.Llm.Common.Domain.ToolSpec;
 
 namespace iSukces.Llm.Bielik.Model;
@@ -31,7 +32,7 @@ internal class BielikToolDefinition
             {
                 Name        = definition.Name.Value,
                 Description = definition.Description,
-                Parameters  = BielikParameter.From(definition.Parameters)
+                Parameters  = BielikParameter.From(definition)
             }
         };
     }
@@ -55,27 +56,58 @@ internal class BielikToolDefinition
         public required string Description { get; set; }
 
 
-        public BielikParameter Parameters { get; set; }
+        public JObject Parameters { get; set; }
 
         // public LlmToolParameterType Type { get; set; }
     }
 
-    public class BielikParameter
+    /// <summary>
+    ///     Opis parametrów narzędzia w postaci JSON Schema.
+    ///     Schemat JSON ma pierwszeństwo przed uproszczonym opisem parametrów.
+    /// </summary>
+    public static class BielikParameter
     {
-        public static BielikParameter From(LlmToolParameters? src)
+        /// <summary>
+        ///     Buduje opis parametrów z definicji modelu domenowego.
+        /// </summary>
+        public static JObject From(ToolSpec src)
         {
-            return new BielikParameter
+            if (src.Schema is not null)
+                return FromSchema(src.Schema);
+
+            return From(src.Parameters);
+        }
+
+        /// <summary>
+        ///     Buduje uproszczony opis parametrów.
+        /// </summary>
+        public static JObject From(LlmToolParameters? src)
+        {
+            var parameters = new SimplifiedParameters
             {
                 Required   = src?.Required ?? [],
                 Properties = src?.Properties ?? [],
                 Type       = LlmToolParameterType.Object
             };
+
+            return JObject.FromObject(parameters, JsonSerializer.Create(LlmJsonUtils.DefaultSettings));
         }
 
-        public LlmToolParameterType Type { get; set; }
+        /// <summary>
+        ///     Buduje opis parametrów na podstawie schematu JSON.
+        /// </summary>
+        public static JObject FromSchema(JSchema schema)
+        {
+            return schema.JObject;
+        }
 
-        public required Dictionary<string, LlmToolParameterProperty> Properties { get; set; }
+        private sealed class SimplifiedParameters
+        {
+            public LlmToolParameterType Type { get; set; }
 
-        public required string[] Required { get; set; }
+            public Dictionary<string, LlmToolParameterProperty> Properties { get; set; } = [];
+
+            public string[] Required { get; set; } = [];
+        }
     }
 }

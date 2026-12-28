@@ -1,42 +1,266 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Net.Http;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using iSukces.Llm.Common.Domain;
 
 namespace iSukces.Llm.Common;
 
-public class LlmClient
+/// <summary>
+///     Transport HTTP do hosta LLM. Klient nie zna ścieżek wywołań - wynikają one z protokołu
+///     (<see cref="ILlmProtocol" />), a adres bazowy, uwierzytelnianie, timeout i diagnostyka
+///     są przekazywane przez <see cref="LlmClientOptions" />.
+/// </summary>
+public class LlmClient : IDisposable
 {
-    public LlmClient(string baseAddress, ILlmProtocol protocol)
+    private readonly HttpClient _httpClient;
+    private readonly bool       _ownsHttpClient;
+    private readonly ILlmProtocol _protocol;
+    private readonly LlmClientOptions _options;
+    private readonly Uri _baseUri;
+    private bool _disposed;
+
+    /// <summary>
+    ///     Tworzy klienta z własnym <see cref="HttpClient" />.
+    /// </summary>
+    public LlmClient(LlmClientOptions options, ILlmProtocol protocol)
+        : this(options, protocol, null)
     {
-        var uri = new Uri(baseAddress);
-        _callPrefix = uri.AbsolutePath.TrimEnd('/');
-        _protocol   = protocol;
-        _httpClient = new HttpClient
-        {
-            BaseAddress = new Uri(baseAddress),
-            Timeout = TimeSpan.FromSeconds(200)
-        };
     }
 
-    public async Task<TOut> CallCompletions(ChatRequest chatRequest)
+    /// <summary>
+    ///     Tworzy klienta z własnym <see cref="HttpClient" /> na podstawie adresu bazowego.
+    /// </summary>
+    public LlmClient(string baseAddress, ILlmProtocol protocol)
+        : this(LlmClientOptions.ForAddress(baseAddress), protocol, null)
     {
+    }
+
+    /// <summary>
+    ///     Tworzy klienta z wstrzykniętym <see cref="HttpClient" />. Wstrzyknięty klient nie jest
+    ///     zwalniany przez ten obiekt - właścicielem pozostaje caller.
+    /// </summary>
+    public LlmClient(LlmClientOptions options, ILlmProtocol protocol, HttpClient? httpClient)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(protocol);
+
+        if (string.IsNullOrWhiteSpace(options.BaseAddress))
+            throw new ArgumentException("Adres bazowy hosta nie może być pusty.", nameof(options));
+
+        _options   = options;
+        _protocol  = protocol;
+        _baseUri   = new Uri(options.BaseAddress, UriKind.Absolute);
+        _ownsHttpClient = httpClient is null;
+        _httpClient = httpClient ?? new HttpClient();
+
+        if (_ownsHttpClient)
+        {
+            // Limit czasu obsługuje transport (pozwala odróżnić timeout od anulowania przez użytkownika),
+            // więc wewnętrzny limit klienta HTTP zostaje wyłączony.
+            _httpClient.BaseAddress = _baseUri;
+            _httpClient.Timeout     = Timeout.InfiniteTimeSpan;
+        }
+    }
+
+    /// <summary>
+    ///     Zdarzenie diagnostyczne zgłaszane po każdym żądaniu HTTP. Nie zawiera sekretów.
+    /// </summary>
+    public event EventHandler<LlmDiagnosticEvent>? Diagnostic;
+
+    /// <summary>
+    ///     Protokół używany przez klienta.
+    /// </summary>
+    public ILlmProtocol Protocol => _protocol;
+
+    /// <summary>
+    ///     Adres bazowy hosta.
+    /// </summary>
+    public Uri BaseAddress => _baseUri;
+
+    /// <summary>
+    ///     Wykonuje rozmowę z modelem i zwraca odpowiedź w dotychczasowym formacie.
+    /// </summary>
+    public Task<TOut> CallCompletions(ChatRequest chatRequest)
+    {
+        ArgumentNullException.ThrowIfNull(chatRequest);
+        return CallCompletionsAsync(chatRequest, CancellationToken.None);
+    }
+
+    /// <summary>
+    ///     Wykonuje rozmowę z modelem i zwraca odpowiedź w dotychczasowym formacie.
+    /// </summary>
+    public async Task<TOut> CallCompletionsAsync(ChatRequest chatRequest, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(chatRequest);
+
         var requestJson = _protocol.Serialize(chatRequest, true);
-        var response    = await _httpClient.PostJson(_callPrefix + "/chat/completions", requestJson);
-        response.EnsureSuccessStatusCode();
-        var responseJson = await response.Content.ReadAsStringAsync();
+        var responseJson = await SendJsonAsync(HttpMethod.Post, _protocol.ChatCompletionsPath, requestJson, cancellationToken)
+            .ConfigureAwait(false);
         return _protocol.DeserializeChatResponse(responseJson);
     }
 
-    public async Task<List<LlmModel>> GetModelsAsync()
+    /// <summary>
+    ///     Wykonuje rozmowę z modelem i zwraca odpowiedź w modelu domenowym.
+    /// </summary>
+    public async Task<ConversationResponse> CallCompletionsAsync(Conversation conversation, CancellationToken cancellationToken = default)
     {
-        var response = await _httpClient.GetAsync(_callPrefix + "/models");
-        response.EnsureSuccessStatusCode();
-        var responseJson   = await response.Content.ReadAsStringAsync();
+        ArgumentNullException.ThrowIfNull(conversation);
+
+        var requestJson = _protocol.Serialize(conversation, true);
+        var responseJson = await SendJsonAsync(HttpMethod.Post, _protocol.ChatCompletionsPath, requestJson, cancellationToken)
+            .ConfigureAwait(false);
+        return _protocol.DeserializeConversationResponse(responseJson);
+    }
+
+    /// <summary>
+    ///     Zwraca listę modeli udostępnianych przez hosta.
+    /// </summary>
+    public Task<List<LlmModel>> GetModelsAsync()
+    {
+        return GetModelsAsync(CancellationToken.None);
+    }
+
+    /// <summary>
+    ///     Zwraca listę modeli udostępnianych przez hosta.
+    /// </summary>
+    public async Task<List<LlmModel>> GetModelsAsync(CancellationToken cancellationToken)
+    {
+        var responseJson = await SendJsonAsync(HttpMethod.Get, _protocol.ModelsPath, null, cancellationToken)
+            .ConfigureAwait(false);
         var result = JsonConvert.DeserializeObject<LlmModelsResponse>(responseJson, LlmJsonUtils.DefaultSettings);
         return result?.Data ?? new List<LlmModel>();
     }
 
-    private readonly ILlmProtocol _protocol;
-    private readonly HttpClient _httpClient;
-    private readonly string _callPrefix;
+    /// <summary>
+    ///     Buduje pełny adres wywołania z adresu bazowego i ścieżki zależnej od protokołu.
+    /// </summary>
+    public Uri BuildRequestUri(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        var basePath = _baseUri.AbsolutePath.TrimEnd('/');
+        var suffix  = path.StartsWith('/') ? path : "/" + path;
+        var builder = new UriBuilder(_baseUri)
+        {
+            Path = basePath + suffix
+        };
+        return builder.Uri;
+    }
+
+    private async Task<string> SendJsonAsync(HttpMethod method, string path, string? json, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var uri = BuildRequestUri(path);
+        var stopwatch = Stopwatch.StartNew();
+
+        using var timeoutSource = new CancellationTokenSource();
+        using var linkedSource  = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
+
+        if (_options.Timeout is { } timeout && timeout > TimeSpan.Zero)
+            timeoutSource.CancelAfter(timeout);
+
+        try
+        {
+            using var request = new HttpRequestMessage(method, uri);
+            if (json is not null)
+                request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            ApplyHeaders(request);
+
+            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseContentRead, linkedSource.Token)
+                .ConfigureAwait(false);
+
+            var body = await response.Content.ReadAsStringAsync(linkedSource.Token).ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var error = new LlmTransportException(
+                    $"Host LLM zwrócił błąd {(int)response.StatusCode} ({response.ReasonPhrase}).",
+                    response.StatusCode,
+                    Truncate(body),
+                    uri.ToString(),
+                    method.Method);
+                ReportDiagnostic(method, uri, response.StatusCode, stopwatch.Elapsed, false, error.Message);
+                throw error;
+            }
+
+            ReportDiagnostic(method, uri, response.StatusCode, stopwatch.Elapsed, true, null);
+            return body;
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            var error = new LlmTransportException(
+                $"Przekroczono limit czasu oczekiwania na odpowiedź hosta ({_options.Timeout}).",
+                null,
+                null,
+                uri.ToString(),
+                method.Method,
+                true,
+                ex);
+            ReportDiagnostic(method, uri, null, stopwatch.Elapsed, false, error.Message);
+            throw error;
+        }
+        catch (HttpRequestException ex)
+        {
+            var error = new LlmTransportException(
+                $"Błąd komunikacji z hostem LLM: {ex.Message}",
+                null,
+                null,
+                uri.ToString(),
+                method.Method,
+                false,
+                ex);
+            ReportDiagnostic(method, uri, null, stopwatch.Elapsed, false, error.Message);
+            throw error;
+        }
+    }
+
+    private void ApplyHeaders(HttpRequestMessage request)
+    {
+        if (!string.IsNullOrEmpty(_options.ApiKey))
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _options.ApiKey);
+
+        foreach (var header in _options.DefaultHeaders)
+            request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+    }
+
+    private string? Truncate(string? body)
+    {
+        if (string.IsNullOrEmpty(body))
+            return body;
+
+        var max = _options.ErrorBodyMaxLength;
+        if (max <= 0)
+            return null;
+
+        return body.Length <= max ? body : body[..max];
+    }
+
+    private void ReportDiagnostic(HttpMethod method, Uri uri, System.Net.HttpStatusCode? statusCode, TimeSpan duration, bool isSuccess, string? errorMessage)
+    {
+        var handler = Diagnostic;
+        if (handler is null)
+            return;
+
+        var diagnosticEvent = new LlmDiagnosticEvent(method.Method, uri.ToString(), statusCode, duration, isSuccess, errorMessage);
+        handler(this, diagnosticEvent);
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        if (_ownsHttpClient)
+            _httpClient.Dispose();
+
+        GC.SuppressFinalize(this);
+    }
 }

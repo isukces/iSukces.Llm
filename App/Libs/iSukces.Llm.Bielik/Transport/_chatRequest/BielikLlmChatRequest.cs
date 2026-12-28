@@ -1,5 +1,6 @@
 ﻿using iSukces.Llm.Common;
 using iSukces.Llm.Common.Domain;
+using iSukces.Llm.Common.Schema;
 
 namespace iSukces.Llm.Bielik.Model;
 
@@ -50,23 +51,13 @@ internal sealed class BielikLlmChatRequest
     {
         switch (src)
         {
-            case null: 
+            case null:
                 return null;
             case ExtraBodyGuidedJson a:
             {
                 // see https://lmstudio.ai/docs/developer/openai-compat/structured-output?utm_source=chatgpt.com
-                var schema = new JObject
-                {
-                    ["name"]        = "my_schema",
-                    ["strict"] = true,
-                    ["schema"] = a.Schema.JObject
-                };
-                var j = new JObject
-                {
-                    ["type"]        = "json_schema",
-                    ["json_schema"] = schema
-                };
-                return j;
+                var format = new ResponseFormat(a.Schema);
+                return ResponseFormatSerializer.ToJsonSchemaObject(format);
             }
             default:
                 throw new NotImplementedException();
@@ -78,18 +69,7 @@ internal sealed class BielikLlmChatRequest
         if (src is null)
             return null;
 
-        var schema = new JObject
-        {
-            ["name"]        = "my_schema",
-            ["strict"] = src.Strict,
-            ["schema"] = src.Schema.JObject
-        };
-        var j = new JObject
-        {
-            ["type"]        = "json_schema",
-            ["json_schema"] = schema
-        };
-        return j;
+        return ResponseFormatSerializer.ToJsonSchemaObject(src);
     }
     
 

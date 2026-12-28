@@ -8,6 +8,18 @@ public interface ILlmProtocol
     string Serialize<T>(T obj, bool humanFriendly = false);
 
     /// <summary>
+    ///     Ścieżka wywołania rozmowy, dołączana do adresu bazowego hosta.
+    ///     Domyślnie zakładana jest ścieżka zgodna z API OpenAI.
+    /// </summary>
+    string ChatCompletionsPath => "/chat/completions";
+
+    /// <summary>
+    ///     Ścieżka wywołania listy modeli, dołączana do adresu bazowego hosta.
+    ///     Domyślnie zakładana jest ścieżka zgodna z API OpenAI.
+    /// </summary>
+    string ModelsPath => "/models";
+
+    /// <summary>
     ///     Serializuje rozmowę do postaci żądania zrozumiałej dla hosta.
     /// </summary>
     string Serialize(Conversation conversation, bool humanFriendly = false)

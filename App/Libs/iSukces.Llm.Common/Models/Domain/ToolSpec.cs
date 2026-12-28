@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
+using iSukces.Llm.Common.Schema;
+
 namespace iSukces.Llm.Common.Domain;
 
 /// <summary>
@@ -7,11 +9,23 @@ namespace iSukces.Llm.Common.Domain;
 /// </summary>
 public sealed class ToolSpec
 {
-    public ToolSpec(ToolName name, string description, LlmToolParameters? parameters = null)
+    public ToolSpec(ToolName name, string? description, LlmToolParameters? parameters = null)
     {
         Name        = name;
         Description = description ?? string.Empty;
         Parameters  = parameters;
+    }
+
+    /// <summary>
+    ///     Opis narzędzia wraz ze schematem JSON parametrów.
+    ///     Schemat jest alternatywą dla <see cref="Parameters" /> - pozwala przekazać
+    ///     parametry wygenerowane przez generator schematów.
+    /// </summary>
+    public ToolSpec(ToolName name, string? description, JSchema schema)
+        : this(name, description, (LlmToolParameters?)null)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        Schema = schema;
     }
 
     /// <summary>
@@ -25,9 +39,15 @@ public sealed class ToolSpec
     public string Description { get; }
 
     /// <summary>
-    ///     Schemat parametrów narzędzia.
+    ///     Schemat parametrów narzędzia w postaci uproszczonej.
     /// </summary>
     public LlmToolParameters? Parameters { get; }
+
+    /// <summary>
+    ///     Schemat parametrów narzędzia w postaci JSON Schema.
+    ///     Gdy jest ustawiony, ma pierwszeństwo przed <see cref="Parameters" />.
+    /// </summary>
+    public JSchema? Schema { get; }
 }
 
 /// <summary>
