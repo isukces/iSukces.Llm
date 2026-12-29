@@ -23,7 +23,8 @@ public static class LlmHostProfiles
         | LlmHostCapabilities.Tools
         | LlmHostCapabilities.ToolChoice
         | LlmHostCapabilities.StructuredResponse
-        | LlmHostCapabilities.Authentication,
+        | LlmHostCapabilities.Authentication
+        | LlmHostCapabilities.Streaming,
         JSchemaFeatures.Default,
         "nieznana",
         false,
@@ -43,7 +44,8 @@ public static class LlmHostProfiles
         | LlmHostCapabilities.Tools
         | LlmHostCapabilities.ToolChoice
         | LlmHostCapabilities.StructuredResponse
-        | LlmHostCapabilities.Authentication,
+        | LlmHostCapabilities.Authentication
+        | LlmHostCapabilities.Streaming,
         JSchemaFeatures.DoNotUseReferences,
         "2026-12",
         false,
@@ -62,7 +64,8 @@ public static class LlmHostProfiles
         | LlmHostCapabilities.Tools
         | LlmHostCapabilities.ToolChoice
         | LlmHostCapabilities.StructuredResponse
-        | LlmHostCapabilities.Authentication,
+        | LlmHostCapabilities.Authentication
+        | LlmHostCapabilities.Streaming,
         JSchemaFeatures.DoNotUseReferences,
         "0.3.x",
         false,
@@ -80,7 +83,8 @@ public static class LlmHostProfiles
         | LlmHostCapabilities.ModelsList
         | LlmHostCapabilities.Tools
         | LlmHostCapabilities.StructuredResponse
-        | LlmHostCapabilities.Authentication,
+        | LlmHostCapabilities.Authentication
+        | LlmHostCapabilities.Streaming,
         JSchemaFeatures.Default,
         "0.5.x",
         false,
@@ -99,7 +103,8 @@ public static class LlmHostProfiles
         | LlmHostCapabilities.Tools
         | LlmHostCapabilities.ToolChoice
         | LlmHostCapabilities.StructuredResponse
-        | LlmHostCapabilities.Authentication,
+        | LlmHostCapabilities.Authentication
+        | LlmHostCapabilities.Streaming,
         JSchemaFeatures.DoNotUseReferences,
         "0.5.x",
         false,
@@ -118,7 +123,8 @@ public static class LlmHostProfiles
         | LlmHostCapabilities.Tools
         | LlmHostCapabilities.ToolChoice
         | LlmHostCapabilities.StructuredResponse
-        | LlmHostCapabilities.Authentication,
+        | LlmHostCapabilities.Authentication
+        | LlmHostCapabilities.Streaming,
         JSchemaFeatures.DoNotUseReferences,
         "0.6.x",
         false,
@@ -137,7 +143,8 @@ public static class LlmHostProfiles
         | LlmHostCapabilities.Tools
         | LlmHostCapabilities.ToolChoice
         | LlmHostCapabilities.StructuredResponse
-        | LlmHostCapabilities.Authentication,
+        | LlmHostCapabilities.Authentication
+        | LlmHostCapabilities.Streaming,
         JSchemaFeatures.DoNotUseReferences,
         "build 6xxx",
         false,

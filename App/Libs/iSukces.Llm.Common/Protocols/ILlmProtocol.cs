@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using iSukces.Llm.Common.Domain;
 using iSukces.Llm.Common.Hosts;
 using iSukces.Llm.Common.Schema;
+using iSukces.Llm.Common.Streaming;
 
 namespace iSukces.Llm.Common;
 
@@ -23,6 +24,12 @@ public interface ILlmProtocol
     JSchemaFeatures GetFeatures() => HostProfile.SchemaFeatures;
 
     /// <summary>
+    ///     Informacja, czy protokół potrafi obsłużyć strumieniową odpowiedź. Różni się
+    ///     od deklaracji profilu hosta - profil opisuje hosta, protokół opisuje format.
+    /// </summary>
+    bool SupportsStreaming => true;
+
+    /// <summary>
     ///     Sprawdza, czy host udostępnia wskazaną możliwość. Gdy jej nie udostępnia,
     ///     zgłaszany jest <see cref="LlmUnsupportedFeatureException" /> - brakujące możliwości
     ///     nie są obiecywane domyślnie.
@@ -31,6 +38,9 @@ public interface ILlmProtocol
     {
         var profile = HostProfile;
         if (!profile.Supports(capability))
+            throw new LlmUnsupportedFeatureException(profile, capability);
+
+        if (capability == LlmHostCapabilities.Streaming && !SupportsStreaming)
             throw new LlmUnsupportedFeatureException(profile, capability);
     }
 
@@ -91,5 +101,29 @@ public interface ILlmProtocol
     {
         var response = JsonConvert.DeserializeObject<LlmModelsResponse>(json, LlmJsonUtils.DefaultSettings);
         return response?.Data ?? new List<LlmModel>();
+    }
+
+    /// <summary>
+    ///     Sposób ramkowania strumienia odpowiedzi. Różni hosty przesyłają fragmenty
+    ///     w różnych formatach - transport korzysta z tej informacji, aby rozdzielić
+    ///     strumień na fragmenty.
+    /// </summary>
+    LlmStreamFraming StreamFraming => LlmStreamFraming.ServerSentEvents;
+
+    /// <summary>
+    ///     Serializuje rozmowę do postaci żądania strumieniowego zrozumiałego dla hosta.
+    /// </summary>
+    string SerializeStreaming(Conversation conversation, bool humanFriendly = false)
+    {
+        throw new NotSupportedException($"Protokół {GetType().Name} nie obsługuje strumieniowej odpowiedzi.");
+    }
+
+    /// <summary>
+    ///     Parsuje pojedynczy fragment strumienia odpowiedzi do zdarzeń modelu domenowego.
+    ///     Fragmentem jest treść pola <c>data</c> (SSE) lub jedna linia JSON (NDJSON).
+    /// </summary>
+    IEnumerable<LlmStreamEvent> ParseStreamChunk(string json)
+    {
+        throw new NotSupportedException($"Protokół {GetType().Name} nie obsługuje strumieniowej odpowiedzi.");
     }
 }

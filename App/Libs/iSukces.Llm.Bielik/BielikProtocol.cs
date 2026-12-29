@@ -16,6 +16,12 @@ public sealed class BielikProtocol : ILlmProtocol
     public ServerType ServerType { get; set; }
 
     /// <summary>
+    ///     Ten adapter nie implementuje strumieniowej odpowiedzi - strumień obsługują
+    ///     adaptery protokołu OpenAI i natywnego protokołu Ollama.
+    /// </summary>
+    public bool SupportsStreaming => false;
+
+    /// <summary>
     ///     Profil hosta obsługiwanego przez ten adapter. Wariant LM Studio korzysta z profilu
     ///     LM Studio, wariant ogólny - z profilu hosta zgodnego z API OpenAI.
     /// </summary>

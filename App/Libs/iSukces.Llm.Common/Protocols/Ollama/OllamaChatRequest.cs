@@ -73,6 +73,16 @@ internal sealed class OllamaChatRequest
     }
 
     /// <summary>
+    ///     Buduje żądanie strumieniowe z modelu domenowego rozmowy.
+    /// </summary>
+    public static OllamaChatRequest FromStreaming(Conversation conversation)
+    {
+        var request = From(conversation);
+        request.Stream = true;
+        return request;
+    }
+
+    /// <summary>
     ///     Buduje żądanie z dotychczasowego modelu <see cref="ChatRequest" />.
     /// </summary>
     public static OllamaChatRequest From(ChatRequest request)

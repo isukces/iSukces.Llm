@@ -3,6 +3,7 @@ using System.Linq;
 using iSukces.Llm.Common.Domain;
 using iSukces.Llm.Common.Hosts;
 using iSukces.Llm.Common.Schema;
+using iSukces.Llm.Common.Streaming;
 
 namespace iSukces.Llm.Common.Protocols.Ollama;
 
@@ -153,6 +154,42 @@ public sealed class OllamaProtocol : ILlmProtocol
 
         var proxy = OllamaChatRequest.From(conversation);
         return JsonConvert.SerializeObject(proxy, settings);
+    }
+
+    /// <summary>
+    ///     Natywny protokół Ollama przesyła strumień jako kolejne obiekty JSON
+    ///     rozdzielone znakiem nowej linii.
+    /// </summary>
+    public LlmStreamFraming StreamFraming => LlmStreamFraming.NewLineDelimitedJson;
+
+    /// <summary>
+    ///     Serializuje rozmowę do postaci żądania strumieniowego.
+    /// </summary>
+    public string SerializeStreaming(Conversation conversation, bool humanFriendly = false)
+    {
+        var settings = humanFriendly
+            ? LlmJsonUtils.IndentedSettings
+            : LlmJsonUtils.DefaultSettings;
+
+        var proxy = OllamaChatRequest.FromStreaming(conversation);
+        return JsonConvert.SerializeObject(proxy, settings);
+    }
+
+    /// <summary>
+    ///     Parsuje fragment strumienia odpowiedzi do zdarzeń modelu domenowego.
+    /// </summary>
+    public IEnumerable<LlmStreamEvent> ParseStreamChunk(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+
+        if (string.IsNullOrWhiteSpace(json))
+            return [];
+
+        var chunk = JsonConvert.DeserializeObject<OllamaStreamChunk>(json, LlmJsonUtils.DefaultSettings);
+        if (chunk is null)
+            return [];
+
+        return chunk.ToStreamEvents();
     }
 
     private static OllamaChatResponse Deserialize(string json)

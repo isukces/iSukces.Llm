@@ -76,10 +76,10 @@ public class HostProfileTests
     }
 
     [Fact]
-    public void T06_No_Host_Should_Declare_Streaming()
+    public void T06_All_Hosts_Should_Declare_Streaming()
     {
         foreach (var host in LlmHostProfiles.All)
-            Assert.False(host.Supports(LlmHostCapabilities.Streaming), host.Name);
+            Assert.True(host.Supports(LlmHostCapabilities.Streaming), host.Name);
     }
 
     [Fact]
@@ -88,8 +88,8 @@ public class HostProfileTests
         var declared = LlmHostProfiles.Ollama.DescribeCapabilities();
 
         Assert.Contains("Tools", declared);
+        Assert.Contains("Streaming", declared);
         Assert.DoesNotContain("ToolChoice", declared);
-        Assert.DoesNotContain("Streaming", declared);
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public class HostProfileTests
         var missing = LlmHostProfiles.Ollama.DescribeMissingCapabilities();
 
         Assert.Contains("ToolChoice", missing);
-        Assert.Contains("Streaming", missing);
+        Assert.DoesNotContain("Streaming", missing);
         Assert.DoesNotContain("Tools", missing);
     }
 

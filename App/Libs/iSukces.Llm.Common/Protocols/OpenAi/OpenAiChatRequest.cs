@@ -21,6 +21,17 @@ internal sealed class OpenAiChatRequest
     /// </summary>
     public JObject? ResponseFormat { get; set; }
 
+    /// <summary>
+    ///     Flaga strumieniowej transmisji odpowiedzi. W trybie bezstrumieniowym
+    ///     pole nie jest wysyłane - host sam wybiera tryb.
+    /// </summary>
+    public bool Stream { get; set; }
+
+    public bool ShouldSerializeStream()
+    {
+        return Stream;
+    }
+
     public bool ShouldSerializeTools()
     {
         return Tools is { Length: > 0 };
@@ -59,6 +70,16 @@ internal sealed class OpenAiChatRequest
             Temperature    = conversation.Temperature,
             ResponseFormat = ToResponseFormat(conversation.ResponseFormat)
         };
+    }
+
+    /// <summary>
+    ///     Buduje żądanie strumieniowe z modelu domenowego rozmowy.
+    /// </summary>
+    public static OpenAiChatRequest FromStreaming(Conversation conversation)
+    {
+        var request = From(conversation);
+        request.Stream = true;
+        return request;
     }
 
     /// <summary>

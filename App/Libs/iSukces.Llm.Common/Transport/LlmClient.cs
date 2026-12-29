@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using iSukces.Llm.Common.Domain;
 using iSukces.Llm.Common.Hosts;
+using iSukces.Llm.Common.Streaming;
 
 namespace iSukces.Llm.Common;
 
@@ -121,6 +122,74 @@ public class LlmClient : IDisposable
     }
 
     /// <summary>
+    ///     Wykonuje rozmowę z modelem w trybie strumieniowym i zwraca kolejne zdarzenia
+    ///     odpowiedzi. Zakończenie, anulowanie i błąd mają rozróżnialne wyniki:
+    ///     zakończenie to zdarzenie <see cref="LlmCompletedEvent" />, anulowanie jest
+    ///     zgłaszane jako <see cref="OperationCanceledException" />, a błąd transportu
+    ///     jako <see cref="LlmTransportException" />.
+    /// </summary>
+    public async IAsyncEnumerable<LlmStreamEvent> CallCompletionsStreamAsync(
+        Conversation conversation,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+
+        _protocol.EnsureConversationSupported(conversation);
+        _protocol.EnsureSupported(LlmHostCapabilities.Streaming);
+
+        var requestJson = _protocol.SerializeStreaming(conversation, true);
+
+        using var response = await SendStreamRequestAsync(requestJson, cancellationToken).ConfigureAwait(false);
+
+        await foreach (var streamEvent in LlmStreamReader.ReadAsync(response, _protocol, cancellationToken).ConfigureAwait(false))
+            yield return streamEvent;
+    }
+
+    /// <summary>
+    ///     Wykonuje rozmowę z modelem w trybie strumieniowym i zwraca złożoną odpowiedź
+    ///     wraz z informacją o sposobie zakończenia strumienia.
+    /// </summary>
+    public async Task<LlmStreamResult> CallCompletionsStreamingAsync(
+        Conversation conversation,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(conversation);
+
+        var accumulator = new LlmStreamAccumulator();
+        var finishReason = FinishReason.Unknown;
+        var usage        = new TokenUsage();
+        var id           = string.Empty;
+        var model        = conversation.Model;
+
+        try
+        {
+            await foreach (var streamEvent in CallCompletionsStreamAsync(conversation, cancellationToken).ConfigureAwait(false))
+            {
+                accumulator.Add(streamEvent);
+
+                if (streamEvent is LlmCompletedEvent completed)
+                {
+                    finishReason = completed.FinishReason;
+                    usage        = completed.Usage;
+                    id           = completed.Id;
+                    model        = completed.Model;
+                }
+            }
+        }
+        catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
+        {
+            return LlmStreamResult.Cancelled(ex);
+        }
+        catch (LlmTransportException ex)
+        {
+            return LlmStreamResult.Failed(ex);
+        }
+
+        var response = accumulator.Build(finishReason, usage, id, model);
+        return LlmStreamResult.Completed(response);
+    }
+
+    /// <summary>
     ///     Zwraca listę modeli udostępnianych przez hosta.
     /// </summary>
     public Task<List<LlmModel>> GetModelsAsync()
@@ -154,6 +223,79 @@ public class LlmClient : IDisposable
             Path = basePath + suffix
         };
         return builder.Uri;
+    }
+
+    private async Task<HttpResponseMessage> SendStreamRequestAsync(string json, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var uri = BuildRequestUri(_protocol.ChatCompletionsPath);
+        var stopwatch = Stopwatch.StartNew();
+
+        using var timeoutSource = new CancellationTokenSource();
+        using var linkedSource  = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
+
+        if (_options.Timeout is { } timeout && timeout > TimeSpan.Zero)
+            timeoutSource.CancelAfter(timeout);
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, uri)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            };
+
+            ApplyHeaders(request);
+
+            var response = await _httpClient
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linkedSource.Token)
+                .ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync(linkedSource.Token).ConfigureAwait(false);
+
+                var error = new LlmTransportException(
+                    $"Host LLM zwrócił błąd {(int)response.StatusCode} ({response.ReasonPhrase}).",
+                    response.StatusCode,
+                    Truncate(body),
+                    uri.ToString(),
+                    HttpMethod.Post.Method);
+
+                ReportDiagnostic(HttpMethod.Post, uri, response.StatusCode, stopwatch.Elapsed, false, error.Message);
+                response.Dispose();
+                throw error;
+            }
+
+            ReportDiagnostic(HttpMethod.Post, uri, response.StatusCode, stopwatch.Elapsed, true, null);
+            return response;
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            var error = new LlmTransportException(
+                $"Przekroczono limit czasu oczekiwania na odpowiedź hosta ({_options.Timeout}).",
+                null,
+                null,
+                uri.ToString(),
+                HttpMethod.Post.Method,
+                true,
+                ex);
+            ReportDiagnostic(HttpMethod.Post, uri, null, stopwatch.Elapsed, false, error.Message);
+            throw error;
+        }
+        catch (HttpRequestException ex)
+        {
+            var error = new LlmTransportException(
+                $"Błąd komunikacji z hostem LLM: {ex.Message}",
+                null,
+                null,
+                uri.ToString(),
+                HttpMethod.Post.Method,
+                false,
+                ex);
+            ReportDiagnostic(HttpMethod.Post, uri, null, stopwatch.Elapsed, false, error.Message);
+            throw error;
+        }
     }
 
     private async Task<string> SendJsonAsync(HttpMethod method, string path, string? json, CancellationToken cancellationToken)

@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using iSukces.Llm.Common.Domain;
 using iSukces.Llm.Common.Hosts;
 using iSukces.Llm.Common.Schema;
+using iSukces.Llm.Common.Streaming;
 
 namespace iSukces.Llm.Common.Protocols.OpenAi;
 
@@ -122,6 +124,36 @@ public sealed class OpenAiProtocol : ILlmProtocol
 
         var proxy = OpenAiChatRequest.From(conversation);
         return JsonConvert.SerializeObject(proxy, settings);
+    }
+
+    /// <summary>
+    ///     Serializuje rozmowę do postaci żądania strumieniowego.
+    /// </summary>
+    public string SerializeStreaming(Conversation conversation, bool humanFriendly = false)
+    {
+        var settings = humanFriendly
+            ? LlmJsonUtils.IndentedSettings
+            : LlmJsonUtils.DefaultSettings;
+
+        var proxy = OpenAiChatRequest.FromStreaming(conversation);
+        return JsonConvert.SerializeObject(proxy, settings);
+    }
+
+    /// <summary>
+    ///     Parsuje fragment strumienia odpowiedzi do zdarzeń modelu domenowego.
+    /// </summary>
+    public IEnumerable<LlmStreamEvent> ParseStreamChunk(string json)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+
+        if (string.IsNullOrWhiteSpace(json))
+            return [];
+
+        var chunk = JsonConvert.DeserializeObject<OpenAiStreamChunk>(json, LlmJsonUtils.DefaultSettings);
+        if (chunk is null)
+            return [];
+
+        return chunk.ToStreamEvents();
     }
 
     private static OpenAiChatResponse Deserialize(string json)
