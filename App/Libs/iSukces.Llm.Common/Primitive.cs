@@ -449,3 +449,78 @@ public sealed class ToolNameJsonConverter : JsonConverter
 
 }
 
+[JsonConverter(typeof(LlmScenarioIdJsonConverter))]
+public readonly struct LlmScenarioId: IComparable, IComparable<LlmScenarioId>, IComparable<string>, IEquatable<LlmScenarioId>, IEquatable<string>
+{
+    public LlmScenarioId(string? value)
+        {
+            if (!(value is null || value.Trim().Length == 0 || System.Text.RegularExpressions.Regex.IsMatch(value.Trim(), "^[A-Za-z0-9_.-]{1,64}$")))
+                throw new ArgumentException("Scenario identifier must contain up to 64 characters from the [A-Za-z0-9_.-] set.", nameof(value));
+            _value = value?.Trim();
+        }
+
+    public override bool Equals(object? obj) => obj is LlmScenarioId x && Equals(x);
+
+    public bool Equals(LlmScenarioId other) => Comparer.Equals(Value, other.Value);
+
+    public override int GetHashCode() => Comparer.GetHashCode(Value);
+
+    public bool Equals(string? other) => Comparer.Equals(Value, other ?? string.Empty);
+
+    public int CompareTo(LlmScenarioId other) => Comparer.Compare(Value, other.Value);
+
+    public int CompareTo(object? obj)
+    {
+        if (obj is null) return 1;
+        return obj is LlmScenarioId other
+            ? CompareTo(other)
+            : throw new ArgumentException($"Object must be of type {nameof(LlmScenarioId)}");
+    }
+
+    public int CompareTo(string? other) => Comparer.Compare(Value, other ?? string.Empty);
+
+    public override string ToString() => Value;
+
+    public static explicit operator LlmScenarioId(string? value) => new LlmScenarioId(value);
+
+    public static explicit operator string(LlmScenarioId value) => value.Value;
+
+    public static bool operator ==(LlmScenarioId left, LlmScenarioId right) => left.Equals(right);
+
+    public static bool operator !=(LlmScenarioId left, LlmScenarioId right) => !left.Equals(right);
+
+    private readonly string? _value;
+
+    public string Value => _value ?? string.Empty;
+
+    public static LlmScenarioId Empty { get; } = new LlmScenarioId(null);
+
+    public bool IsEmpty => string.IsNullOrEmpty(_value);
+
+    public static StringComparer Comparer => StringComparer.Ordinal;
+
+}
+
+public sealed class LlmScenarioIdJsonConverter : JsonConverter
+{
+    public override bool CanConvert(Type objectType) => objectType == typeof(LlmScenarioId);
+
+    public override object? ReadJson(JsonReader reader, Type objectType, object? existingValue, JsonSerializer serializer)
+    {
+        return reader.Value switch
+        {
+            string stringValue => new LlmScenarioId(stringValue),
+            null => LlmScenarioId.Empty,
+            _ => throw new NotImplementedException()
+        };
+    }
+
+    public override void WriteJson(JsonWriter writer, object? value, JsonSerializer serializer)
+    {
+        if (value is null)
+            throw new NullReferenceException("value is null");
+        writer.WriteValue(((LlmScenarioId)value).Value);
+    }
+
+}
+

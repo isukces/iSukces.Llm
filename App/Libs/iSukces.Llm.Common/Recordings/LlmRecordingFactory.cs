@@ -1,0 +1,58 @@
+using System;
+using System.Collections.Generic;
+
+namespace iSukces.Llm.Common.Recordings;
+
+/// <summary>
+///     Buduje nagranie z warstwy transportu. Nagranie powstaje z rzeczywistej
+///     wymiany z hostem, więc adres żądania jest rozbijany na metodę i ścieżkę,
+///     a nagłówki przekazywane są w postaci już zredagowanej przez warstwę nagrywania.
+/// </summary>
+public static class LlmRecordingFactory
+{
+    /// <summary>
+    ///     Tworzy zapisane żądanie na podstawie żądania transportu.
+    /// </summary>
+    /// <param name="request">Żądanie przekazane do warstwy transportu.</param>
+    /// <param name="headers">Nagłówki żądania po redakcji.</param>
+    public static LlmRecordedRequest CreateRequest(LlmTransportRequest request, IReadOnlyDictionary<string, string> headers)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(headers);
+
+        var path = request.Uri.IsAbsoluteUri
+            ? request.Uri.PathAndQuery
+            : request.Uri.OriginalString;
+
+        var method = request.Method.Method;
+        return new LlmRecordedRequest(method, path, headers, request.JsonBody);
+    }
+
+    /// <summary>
+    ///     Tworzy zapisaną odpowiedź na podstawie odpowiedzi transportu.
+    /// </summary>
+    /// <param name="response">Odpowiedź zwrócona przez warstwę transportu.</param>
+    /// <param name="body">Treść odpowiedzi odczytana z warstwy transportu.</param>
+    public static LlmRecordedResponse CreateResponse(LlmTransportResponse response, string? body)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+
+        return new LlmRecordedResponse((int)response.StatusCode, response.Headers, body);
+    }
+
+    /// <summary>
+    ///     Tworzy nagranie wymiany z hostem.
+    /// </summary>
+    /// <param name="exchangeId">Identyfikator wymiany w obrębie scenariusza.</param>
+    /// <param name="metadata">Metadane pozyskania nagrania.</param>
+    /// <param name="request">Zapisane żądanie.</param>
+    /// <param name="response">Zapisana odpowiedź.</param>
+    public static LlmRecordedExchange CreateExchange(
+        string exchangeId,
+        LlmRecordingMetadata metadata,
+        LlmRecordedRequest request,
+        LlmRecordedResponse response)
+    {
+        return new LlmRecordedExchange(exchangeId, metadata, request, response);
+    }
+}
