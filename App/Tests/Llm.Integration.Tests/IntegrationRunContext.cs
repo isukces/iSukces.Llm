@@ -1,0 +1,211 @@
+using System;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+using iSukces.Llm.Common;
+using iSukces.Llm.Common.Hosts;
+using iSukces.Llm.Common.Recordings;
+
+namespace Llm.Integration.Tests;
+
+/// <summary>
+///     Kontekst wykonania scenariusza integracyjnego. Wiąże definicję scenariusza
+///     z konfiguracją hosta i trybem pracy, dzięki czemu test nie musi samodzielnie
+///     ustalać trybu, adresu hosta ani modelu.
+/// </summary>
+public sealed class IntegrationRunContext
+{
+    private readonly IntegrationRunOptions _options;
+
+    /// <summary>
+    ///     Tworzy kontekst wykonania scenariusza.
+    /// </summary>
+    /// <param name="scenario">Definicja scenariusza.</param>
+    /// <param name="host">Konfiguracja hosta.</param>
+    /// <param name="options">Konfiguracja trybu pracy.</param>
+    public IntegrationRunContext(
+        IntegrationScenario scenario,
+        IntegrationHostConfiguration host,
+        IntegrationRunOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(options);
+
+        Scenario = scenario;
+        Host     = host;
+        _options = options;
+    }
+
+    /// <summary>
+    ///     Definicja scenariusza.
+    /// </summary>
+    public IntegrationScenario Scenario { get; }
+
+    /// <summary>
+    ///     Konfiguracja hosta.
+    /// </summary>
+    public IntegrationHostConfiguration Host { get; }
+
+    /// <summary>
+    ///     Tryb pracy obowiązujący dla scenariusza.
+    /// </summary>
+    public IntegrationRunMode Mode => _options.EffectiveMode(Host.Kind);
+
+    /// <summary>
+    ///     Profil hosta, wobec którego wykonywany jest scenariusz.
+    /// </summary>
+    public LlmHostProfile Profile => LlmHostProfiles.Get(Host.Kind);
+
+    /// <summary>
+    ///     Tworzy klienta dla scenariusza. Warstwa transportu zależy od trybu pracy.
+    /// </summary>
+    public LlmClient CreateClient()
+    {
+        var protocol = LlmHostFactory.CreateProtocol(Profile);
+
+        var options = LlmClientOptions.ForAddress(Host.BaseAddress);
+        options.Timeout = TimeSpan.FromMinutes(5);
+
+        if (!string.IsNullOrWhiteSpace(Host.ApiKey))
+            options.ApiKey = Host.ApiKey;
+
+        var transport = CreateTransport();
+        return new LlmClient(options, protocol, transport, ownsTransport: true);
+    }
+
+    /// <summary>
+    ///     Tworzy warstwę transportu właściwą dla bieżącego trybu pracy.
+    /// </summary>
+    public ILlmTransport CreateTransport()
+    {
+        var mode = Mode;
+        if (mode == IntegrationRunMode.Live)
+            return new HttpLlmTransport(CreateHttpClient(), ownsHttpClient: true);
+
+        var store = new LlmRecordingStore(_options.RecordingsRoot);
+        var scenarioId = Scenario.Id.Value;
+
+        if (mode == IntegrationRunMode.Replay)
+            return new ReplayLlmTransport(store, Host.Kind, scenarioId);
+
+        var inner = new HttpLlmTransport(CreateHttpClient(), ownsHttpClient: true);
+        return new RecordingLlmTransport(inner, store, Host.Kind, scenarioId);
+    }
+
+    /// <summary>
+    ///     Sprawdza, czy scenariusz może zostać wykonany. Zwraca <c>null</c>, gdy może,
+    ///     a w przeciwnym razie opis przyczyny pominięcia testu.
+    /// </summary>
+    public async Task<string?> GetSkipReasonAsync()
+    {
+        if (!_options.IsScenarioEnabled(Scenario.Id.Value))
+            return $"Scenariusz '{Scenario.Id.Value}' nie jest włączony w tym przebiegu.";
+
+        var capability = Scenario.RequiredCapability;
+        if (capability is not null && !Profile.Supports(capability.Value))
+            return $"Host {Profile.Name} nie udostępnia funkcji {capability.Value}.";
+
+        if (Mode == IntegrationRunMode.Replay)
+            return null;
+
+        try
+        {
+            using var client = CreateClient();
+            var models = await client.GetModelsAsync(CancellationToken.None);
+            return models.Count == 0 ? "Host nie udostępnia żadnego modelu." : null;
+        }
+        catch (Exception exception)
+        {
+            return $"Host nie jest dostępny: {exception.Message}";
+        }
+    }
+
+    /// <summary>
+    ///     Zwraca model do testów - z konfiguracji, z nagrania albo pierwszego modelu
+    ///     rozmawiającego udostępnianego przez hosta.
+    /// </summary>
+    public async Task<string> ResolveModelAsync()
+    {
+        var configured = Scenario.Model ?? _options.Model;
+        if (!string.IsNullOrWhiteSpace(configured))
+            return configured;
+
+        if (Mode == IntegrationRunMode.Replay)
+        {
+            var recorded = FindRecordedModel();
+            if (!string.IsNullOrWhiteSpace(recorded))
+                return recorded;
+
+            return IntegrationRecordingMetadataFactory.UnknownModel;
+        }
+
+        using var client = CreateClient();
+        var models = await client.GetModelsAsync(CancellationToken.None);
+        if (models.Count == 0)
+            throw new InvalidOperationException("Host nie udostępnia żadnego modelu.");
+
+        var chatModels = models.Where(x => x.Supports("completion")).ToArray();
+        if (chatModels.Length > 0)
+            return chatModels[0].Id;
+
+        return models[0].Id;
+    }
+
+    /// <summary>
+    ///     Wykonuje operację na kliencie, powtarzając ją przy błędzie wewnętrznym hosta.
+    /// </summary>
+    /// <param name="operation">Operacja wykonywana na kliencie.</param>
+    public async Task<T> ExecuteWithRetryAsync<T>(Func<LlmClient, Task<T>> operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+
+        for (var attempt = 0; ; attempt++)
+        {
+            using var client = CreateClient();
+
+            try
+            {
+                return await operation(client).ConfigureAwait(false);
+            }
+            catch (LlmTransportException exception) when (
+                attempt < IntegrationSettings.RetryCount && exception.StatusCode == HttpStatusCode.InternalServerError)
+            {
+                // Host nie jest gotowy - czekamy i próbujemy ponownie.
+                await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private string? FindRecordedModel()
+    {
+        var store = new LlmRecordingStore(_options.RecordingsRoot);
+        var hostPrefix = LlmRecordingPathBuilder.ToSnakeCase(Host.Kind.ToString());
+        var scenarioSegment = "/" + Scenario.Id.Value + "/";
+
+        var paths = store.ListRelativePaths(hostPrefix);
+        foreach (var path in paths)
+        {
+            if (!path.Contains(scenarioSegment, StringComparison.Ordinal))
+                continue;
+
+            var exchange = store.Load(path);
+            return exchange.Metadata.Model.Value;
+        }
+
+        return null;
+    }
+
+    private HttpClient CreateHttpClient()
+    {
+        return new HttpClient
+        {
+            BaseAddress = new Uri(Host.BaseAddress, UriKind.Absolute),
+            // Limit czasu obsługuje transport (pozwala odróżnić timeout od anulowania
+            // przez użytkownika), więc wewnętrzny limit klienta HTTP zostaje wyłączony.
+            Timeout = Timeout.InfiniteTimeSpan
+        };
+    }
+}

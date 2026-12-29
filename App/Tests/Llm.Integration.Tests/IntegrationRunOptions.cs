@@ -24,9 +24,14 @@ public sealed class IntegrationRunOptions
     public const string ModeHostsVariable = "LLM_TEST_MODE_HOSTS";
 
     /// <summary>
-    ///     Nazwa zmiennej środowiskowej z identyfikatorem scenariusza.
+    ///     Nazwa zmiennej środowiskowej z listą scenariuszy objętych przebiegiem.
     /// </summary>
-    public const string ScenarioVariable = "LLM_TEST_SCENARIO";
+    public const string ScenariosVariable = "LLM_TEST_SCENARIOS";
+
+    /// <summary>
+    ///     Nazwa zmiennej środowiskowej z modelem używanym w testach.
+    /// </summary>
+    public const string ModelVariable = "LLM_TEST_MODEL";
 
     /// <summary>
     ///     Nazwa zmiennej środowiskowej wskazującej katalog magazynu nagrań.
@@ -43,23 +48,22 @@ public sealed class IntegrationRunOptions
     /// </summary>
     /// <param name="mode">Tryb pracy.</param>
     /// <param name="hosts">Hosty objęte trybem; pusta lista oznacza wszystkie hosty.</param>
-    /// <param name="scenarioId">Identyfikator scenariusza.</param>
+    /// <param name="scenarios">Scenariusze objęte przebiegiem; pusta lista oznacza wszystkie scenariusze.</param>
     /// <param name="model">Model używany w testach, <c>null</c> oznacza model z konfiguracji hosta.</param>
     /// <param name="recordingsRoot">Katalog główny magazynu nagrań.</param>
     public IntegrationRunOptions(
         IntegrationRunMode mode,
         IReadOnlyList<LlmHostKind> hosts,
-        string scenarioId,
+        IReadOnlyList<string> scenarios,
         string? model,
         string recordingsRoot)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(scenarioId);
         ArgumentException.ThrowIfNullOrWhiteSpace(recordingsRoot);
 
-        Mode          = mode;
-        Hosts         = hosts;
-        ScenarioId    = scenarioId;
-        Model         = model;
+        Mode           = mode;
+        Hosts          = hosts;
+        Scenarios      = scenarios;
+        Model          = model;
         RecordingsRoot = recordingsRoot;
     }
 
@@ -74,9 +78,10 @@ public sealed class IntegrationRunOptions
     public IReadOnlyList<LlmHostKind> Hosts { get; }
 
     /// <summary>
-    ///     Identyfikator scenariusza, do którego należą nagrania.
+    ///     Scenariusze objęte przebiegiem. Pusta lista oznacza, że przebieg obejmuje
+    ///     wszystkie scenariusze.
     /// </summary>
-    public string ScenarioId { get; }
+    public IReadOnlyList<string> Scenarios { get; }
 
     /// <summary>
     ///     Model używany w testach, <c>null</c> oznacza, że model wskazuje konfiguracja hosta.
@@ -106,22 +111,34 @@ public sealed class IntegrationRunOptions
     }
 
     /// <summary>
+    ///     Sprawdza, czy scenariusz jest objęty przebiegiem.
+    /// </summary>
+    /// <param name="scenarioId">Identyfikator scenariusza.</param>
+    public bool IsScenarioEnabled(string scenarioId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scenarioId);
+
+        if (Scenarios.Count == 0)
+            return true;
+
+        return Scenarios.Contains(scenarioId, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     ///     Tworzy konfigurację trybu pracy na podstawie zmiennych środowiskowych.
     /// </summary>
     public static IntegrationRunOptions FromEnvironment()
     {
         var mode = ParseMode(Environment.GetEnvironmentVariable(ModeVariable));
         var hosts = ParseHosts(Environment.GetEnvironmentVariable(ModeHostsVariable));
-        var scenarioId = Environment.GetEnvironmentVariable(ScenarioVariable);
-        if (string.IsNullOrWhiteSpace(scenarioId))
-            scenarioId = DefaultScenarioId;
+        var scenarios = ParseScenarios(Environment.GetEnvironmentVariable(ScenariosVariable));
+        var model = Environment.GetEnvironmentVariable(ModelVariable);
 
-        var model = Environment.GetEnvironmentVariable("LLM_TEST_MODEL");
         var recordingsRoot = Environment.GetEnvironmentVariable(RecordingsRootVariable);
         if (string.IsNullOrWhiteSpace(recordingsRoot))
             recordingsRoot = DefaultRecordingsRoot();
 
-        return new IntegrationRunOptions(mode, hosts, scenarioId, model, recordingsRoot);
+        return new IntegrationRunOptions(mode, hosts, scenarios, model, recordingsRoot);
     }
 
     /// <summary>
@@ -166,5 +183,14 @@ public sealed class IntegrationRunOptions
         }
 
         return hosts;
+    }
+
+    private static IReadOnlyList<string> ParseScenarios(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return [];
+
+        var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.ToArray();
     }
 }

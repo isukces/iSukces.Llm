@@ -46,18 +46,41 @@ public class IntegrationRunOptionsTests
     }
 
     [Fact]
-    public void T05_Options_Should_Keep_Scenario_And_Recordings_Root()
+    public void T05_Options_Should_Keep_Model_And_Recordings_Root()
     {
         var options = CreateOptions(IntegrationRunMode.Replay, []);
 
-        Assert.Equal("chat-basic", options.ScenarioId);
         Assert.Equal("recordings-root", options.RecordingsRoot);
+        Assert.Null(options.Model);
+    }
+
+    [Fact]
+    public void T06_Is_Scenario_Enabled_Should_Accept_All_Scenarios_When_List_Is_Empty()
+    {
+        var options = CreateOptions(IntegrationRunMode.Replay, []);
+
+        Assert.True(options.IsScenarioEnabled("chat-basic"));
+        Assert.True(options.IsScenarioEnabled("tool-call"));
+    }
+
+    [Fact]
+    public void T07_Is_Scenario_Enabled_Should_Accept_Only_Listed_Scenarios()
+    {
+        var options = new IntegrationRunOptions(
+            IntegrationRunMode.Replay,
+            [],
+            ["chat-basic"],
+            null,
+            "recordings-root");
+
+        Assert.True(options.IsScenarioEnabled("chat-basic"));
+        Assert.False(options.IsScenarioEnabled("tool-call"));
     }
 
     private static IntegrationRunOptions CreateOptions(
         IntegrationRunMode mode,
         LlmHostKind[] hosts)
     {
-        return new IntegrationRunOptions(mode, hosts, "chat-basic", null, "recordings-root");
+        return new IntegrationRunOptions(mode, hosts, [], null, "recordings-root");
     }
 }
