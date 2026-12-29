@@ -229,6 +229,63 @@ public class TransportTests
         Assert.Throws<ArgumentException>(() => new LlmClient(options, new BielikProtocol()));
     }
 
+    [Fact]
+    public async Task T14_Client_Should_Use_Injected_Transport()
+    {
+        var transport = new FakeTransport(Json(ModelsJson));
+        using var client = new LlmClient(
+            LlmClientOptions.ForAddress("http://localhost:1234/v1"),
+            new BielikProtocol(),
+            transport);
+
+        var models = await client.GetModelsAsync(CancellationToken.None);
+
+        Assert.Equal(2, models.Count);
+        Assert.NotNull(transport.LastRequest);
+        Assert.Equal(HttpMethod.Get, transport.LastRequest!.Method);
+        Assert.Equal("http://localhost:1234/v1/models", transport.LastRequest.Uri.ToString());
+    }
+
+    [Fact]
+    public async Task T15_Client_Should_Pass_ApiKey_And_Body_To_Transport()
+    {
+        var transport = new FakeTransport(Json(ChatJson));
+        var options = LlmClientOptions.ForAddress("http://localhost:1234/v1");
+        options.ApiKey = "super-secret";
+        using var client = new LlmClient(options, new BielikProtocol(), transport);
+
+        var request = new ChatRequest
+        {
+            Model    = "test-model",
+            Messages = [ChatMessage.User("Hello")]
+        };
+
+        await client.CallCompletionsAsync(request, CancellationToken.None);
+
+        Assert.NotNull(transport.LastRequest);
+        Assert.Equal("Bearer super-secret", transport.LastRequest!.Headers["Authorization"]);
+        Assert.Contains("test-model", transport.LastRequest.JsonBody);
+    }
+
+    [Fact]
+    public async Task T16_Transport_Error_Status_Should_Throw_LlmTransportException()
+    {
+        var transport = new FakeTransport(new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent("{\"error\":\"bad model\"}")
+        });
+        using var client = new LlmClient(
+            LlmClientOptions.ForAddress("http://localhost:1234/v1"),
+            new BielikProtocol(),
+            transport);
+
+        var exception = await Assert.ThrowsAsync<LlmTransportException>(
+            () => client.GetModelsAsync(CancellationToken.None));
+
+        Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+        Assert.Contains("bad model", exception.ResponseBody);
+    }
+
     private static LlmClient CreateClient(string baseAddress, ILlmProtocol protocol, HttpMessageHandler? handler = null)
     {
         if (handler is null)
@@ -284,4 +341,28 @@ public class TransportTests
     }
 
     private sealed record RecordedRequest(HttpMethod Method, Uri Uri, HttpRequestHeaders Headers);
+
+    private sealed class FakeTransport : ILlmTransport
+    {
+        private readonly HttpResponseMessage _response;
+
+        public FakeTransport(HttpResponseMessage response)
+        {
+            _response = response;
+        }
+
+        public LlmTransportRequest? LastRequest { get; private set; }
+
+        public async Task<LlmTransportResponse> SendAsync(LlmTransportRequest request, CancellationToken cancellationToken)
+        {
+            LastRequest = request;
+
+            var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var header in _response.Headers)
+                headers[header.Key] = string.Join(",", header.Value);
+
+            var stream = await _response.Content.ReadAsStreamAsync(cancellationToken);
+            return new LlmTransportResponse(_response.StatusCode, headers, stream, _response);
+        }
+    }
 }

@@ -15,15 +15,18 @@ namespace iSukces.Llm.Common;
 /// <summary>
 ///     Transport HTTP do hosta LLM. Klient nie zna ścieżek wywołań - wynikają one z protokołu
 ///     (<see cref="ILlmProtocol" />), a adres bazowy, uwierzytelnianie, timeout i diagnostyka
-///     są przekazywane przez <see cref="LlmClientOptions" />.
+///     są przekazywane przez <see cref="LlmClientOptions" />. Wykonanie żądania jest delegowane
+///     do warstwy <see cref="ILlmTransport" />, dzięki czemu można podstawić implementację
+///     nagrywającą albo odtwarzającą odpowiedzi.
 /// </summary>
 public class LlmClient : IDisposable
 {
-    private readonly HttpClient _httpClient;
     private readonly bool       _ownsHttpClient;
     private readonly ILlmProtocol _protocol;
     private readonly LlmClientOptions _options;
     private readonly Uri _baseUri;
+    private readonly ILlmTransport _transport;
+    private readonly HttpClient? _ownedHttpClient;
     private bool _disposed;
 
     /// <summary>
@@ -47,9 +50,21 @@ public class LlmClient : IDisposable
     ///     zwalniany przez ten obiekt - właścicielem pozostaje caller.
     /// </summary>
     public LlmClient(LlmClientOptions options, ILlmProtocol protocol, HttpClient? httpClient)
+        : this(options, protocol, CreateHttpTransport(options, httpClient, out var ownedClient), ownedClient is not null)
+    {
+        _ownedHttpClient = ownedClient;
+    }
+
+    /// <summary>
+    ///     Tworzy klienta z wstrzykniętą warstwą transportu. Warstwa transportu jest w pełni
+    ///     odpowiedzialna za wykonanie żądania - klient zajmuje się wyłącznie obsługą błędów,
+    ///     diagnostyką i interpretacją odpowiedzi.
+    /// </summary>
+    public LlmClient(LlmClientOptions options, ILlmProtocol protocol, ILlmTransport transport, bool ownsTransport = false)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(protocol);
+        ArgumentNullException.ThrowIfNull(transport);
 
         if (string.IsNullOrWhiteSpace(options.BaseAddress))
             throw new ArgumentException("Adres bazowy hosta nie może być pusty.", nameof(options));
@@ -57,17 +72,14 @@ public class LlmClient : IDisposable
         _options   = options;
         _protocol  = protocol;
         _baseUri   = new Uri(options.BaseAddress, UriKind.Absolute);
-        _ownsHttpClient = httpClient is null;
-        _httpClient = httpClient ?? new HttpClient();
-
-        if (_ownsHttpClient)
-        {
-            // Limit czasu obsługuje transport (pozwala odróżnić timeout od anulowania przez użytkownika),
-            // więc wewnętrzny limit klienta HTTP zostaje wyłączony.
-            _httpClient.BaseAddress = _baseUri;
-            _httpClient.Timeout     = Timeout.InfiniteTimeSpan;
-        }
+        _transport = transport;
+        _ownsHttpClient = ownsTransport;
     }
+
+    /// <summary>
+    ///     Warstwa transportu używana przez klienta.
+    /// </summary>
+    public ILlmTransport Transport => _transport;
 
     /// <summary>
     ///     Zdarzenie diagnostyczne zgłaszane po każdym żądaniu HTTP. Nie zawiera sekretów.
@@ -226,7 +238,34 @@ public class LlmClient : IDisposable
         return builder.Uri;
     }
 
-    private async Task<HttpResponseMessage> SendStreamRequestAsync(string json, CancellationToken cancellationToken)
+    private static ILlmTransport CreateHttpTransport(LlmClientOptions options, HttpClient? httpClient, out HttpClient? ownedClient)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        // Adres bazowy jest sprawdzany przed utworzeniem klienta HTTP, aby błąd
+        // był zgłaszany w jednolitej postaci niezależnie od wariantu konstruktora.
+        if (string.IsNullOrWhiteSpace(options.BaseAddress))
+            throw new ArgumentException("Adres bazowy hosta nie może być pusty.", nameof(options));
+
+        if (httpClient is not null)
+        {
+            ownedClient = null;
+            return new HttpLlmTransport(httpClient);
+        }
+
+        var created = new HttpClient
+        {
+            BaseAddress = new Uri(options.BaseAddress, UriKind.Absolute),
+            // Limit czasu obsługuje transport (pozwala odróżnić timeout od anulowania przez użytkownika),
+            // więc wewnętrzny limit klienta HTTP zostaje wyłączony.
+            Timeout = Timeout.InfiniteTimeSpan
+        };
+
+        ownedClient = created;
+        return new HttpLlmTransport(created, true);
+    }
+
+    private async Task<LlmTransportResponse> SendStreamRequestAsync(string json, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
@@ -241,23 +280,15 @@ public class LlmClient : IDisposable
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, uri)
-            {
-                Content = new StringContent(json, Encoding.UTF8, "application/json")
-            };
-
-            ApplyHeaders(request);
-
-            var response = await _httpClient
-                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linkedSource.Token)
-                .ConfigureAwait(false);
+            var request = CreateTransportRequest(HttpMethod.Post, uri, json);
+            var response = await _transport.SendAsync(request, linkedSource.Token).ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
             {
-                var body = await response.Content.ReadAsStringAsync(linkedSource.Token).ConfigureAwait(false);
+                var body = await response.ReadAsStringAsync(linkedSource.Token).ConfigureAwait(false);
 
                 var error = new LlmTransportException(
-                    $"Host LLM zwrócił błąd {(int)response.StatusCode} ({response.ReasonPhrase}).",
+                    $"Host LLM zwrócił błąd {(int)response.StatusCode} ({response.StatusCode}).",
                     response.StatusCode,
                     Truncate(body),
                     uri.ToString(),
@@ -314,21 +345,16 @@ public class LlmClient : IDisposable
 
         try
         {
-            using var request = new HttpRequestMessage(method, uri);
-            if (json is not null)
-                request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+            var request = CreateTransportRequest(method, uri, json);
 
-            ApplyHeaders(request);
+            using var response = await _transport.SendAsync(request, linkedSource.Token).ConfigureAwait(false);
 
-            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseContentRead, linkedSource.Token)
-                .ConfigureAwait(false);
-
-            var body = await response.Content.ReadAsStringAsync(linkedSource.Token).ConfigureAwait(false);
+            var body = await response.ReadAsStringAsync(linkedSource.Token).ConfigureAwait(false);
 
             if (!response.IsSuccessStatusCode)
             {
                 var error = new LlmTransportException(
-                    $"Host LLM zwrócił błąd {(int)response.StatusCode} ({response.ReasonPhrase}).",
+                    $"Host LLM zwrócił błąd {(int)response.StatusCode} ({response.StatusCode}).",
                     response.StatusCode,
                     Truncate(body),
                     uri.ToString(),
@@ -368,13 +394,17 @@ public class LlmClient : IDisposable
         }
     }
 
-    private void ApplyHeaders(HttpRequestMessage request)
+    private LlmTransportRequest CreateTransportRequest(HttpMethod method, Uri uri, string? json)
     {
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         if (!string.IsNullOrEmpty(_options.ApiKey))
-            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _options.ApiKey);
+            headers["Authorization"] = "Bearer " + _options.ApiKey;
 
         foreach (var header in _options.DefaultHeaders)
-            request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            headers[header.Key] = header.Value;
+
+        return new LlmTransportRequest(method, uri, headers, json);
     }
 
     private string? Truncate(string? body)
@@ -406,8 +436,13 @@ public class LlmClient : IDisposable
             return;
 
         _disposed = true;
-        if (_ownsHttpClient)
-            _httpClient.Dispose();
+        if (!_ownsHttpClient)
+            return;
+
+        if (_ownedHttpClient is not null)
+            _ownedHttpClient.Dispose();
+        else if (_transport is IDisposable disposableTransport)
+            disposableTransport.Dispose();
 
         GC.SuppressFinalize(this);
     }

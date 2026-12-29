@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -18,11 +17,11 @@ internal static class LlmStreamReader
     ///     Odczytuje strumień odpowiedzi i przekazuje kolejne fragmenty do parsera.
     /// </summary>
     public static async IAsyncEnumerable<LlmStreamEvent> ReadAsync(
-        HttpResponseMessage response,
+        LlmTransportResponse response,
         ILlmProtocol protocol,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var stream = response.Content;
         using var reader = new StreamReader(stream);
 
         var framing = protocol.StreamFraming;
