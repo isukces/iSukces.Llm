@@ -108,7 +108,15 @@ public sealed class IntegrationRecordingRefresher
 
         var httpClient = CreateHttpClient(host);
         var inner = new HttpLlmTransport(httpClient, ownsHttpClient: true);
-        var transport = new RefreshingLlmTransport(inner, _store, filter, mode, hostKind, scenario.Id.Value);
+        var redactionOptions = LlmRecordingRedactionProfiles.Get(hostKind);
+        var transport = new RefreshingLlmTransport(
+            inner,
+            _store,
+            filter,
+            mode,
+            hostKind,
+            scenario.Id.Value,
+            redactionOptions);
 
         var context = new IntegrationRunContext(scenario, host, _options, transport);
         try

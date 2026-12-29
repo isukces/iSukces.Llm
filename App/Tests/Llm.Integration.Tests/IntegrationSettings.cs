@@ -104,8 +104,9 @@ public static class IntegrationSettings
         if (mode == IntegrationRunMode.Replay)
             return new ReplayLlmTransport(store, HostKind, scenarioId);
 
+        var redactionOptions = LlmRecordingRedactionProfiles.Get(HostKind);
         var inner = new HttpLlmTransport(CreateHttpClient(), ownsHttpClient: true);
-        return new RecordingLlmTransport(inner, store, HostKind, scenarioId);
+        return new RecordingLlmTransport(inner, store, HostKind, scenarioId, redactionOptions);
     }
 
     private static HttpClient CreateHttpClient()

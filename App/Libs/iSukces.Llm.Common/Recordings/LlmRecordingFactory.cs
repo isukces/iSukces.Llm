@@ -15,7 +15,11 @@ public static class LlmRecordingFactory
     /// </summary>
     /// <param name="request">Żądanie przekazane do warstwy transportu.</param>
     /// <param name="headers">Nagłówki żądania po redakcji.</param>
-    public static LlmRecordedRequest CreateRequest(LlmTransportRequest request, IReadOnlyDictionary<string, string> headers)
+    /// <param name="body">Treść żądania po redakcji; <c>null</c> oznacza użycie surowej treści.</param>
+    public static LlmRecordedRequest CreateRequest(
+        LlmTransportRequest request,
+        IReadOnlyDictionary<string, string> headers,
+        string? body = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(headers);
@@ -25,7 +29,8 @@ public static class LlmRecordingFactory
             : request.Uri.OriginalString;
 
         var method = request.Method.Method;
-        return new LlmRecordedRequest(method, path, headers, request.JsonBody);
+        var content = body ?? request.JsonBody;
+        return new LlmRecordedRequest(method, path, headers, content);
     }
 
     /// <summary>
@@ -63,12 +68,14 @@ public static class LlmRecordingFactory
     /// <param name="metadata">Metadane pozyskania nagrania.</param>
     /// <param name="request">Zapisane żądanie.</param>
     /// <param name="response">Zapisana odpowiedź.</param>
+    /// <param name="redaction">Informacja o miejscach zredagowanych w nagraniu.</param>
     public static LlmRecordedExchange CreateExchange(
         string exchangeId,
         LlmRecordingMetadata metadata,
         LlmRecordedRequest request,
-        LlmRecordedResponse response)
+        LlmRecordedResponse response,
+        LlmRecordingRedaction? redaction = null)
     {
-        return new LlmRecordedExchange(exchangeId, metadata, request, response);
+        return new LlmRecordedExchange(exchangeId, metadata, request, response, redaction);
     }
 }

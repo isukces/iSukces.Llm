@@ -24,6 +24,7 @@ public sealed class RefreshingLlmTransport : ILlmTransport, IDisposable
     private readonly LlmRecordingRefreshMode _mode;
     private readonly LlmHostKind _hostKind;
     private readonly string _scenarioId;
+    private readonly LlmRecordingRedactionOptions _redactionOptions;
 
     /// <summary>
     ///     Tworzy warstwę odświeżającą.
@@ -40,19 +41,21 @@ public sealed class RefreshingLlmTransport : ILlmTransport, IDisposable
         LlmRecordingRefreshFilter filter,
         LlmRecordingRefreshMode mode,
         LlmHostKind hostKind,
-        string scenarioId)
+        string scenarioId,
+        LlmRecordingRedactionOptions? redactionOptions = null)
     {
         ArgumentNullException.ThrowIfNull(inner);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(filter);
         ArgumentException.ThrowIfNullOrWhiteSpace(scenarioId);
 
-        _inner      = inner;
-        _store      = store;
-        _filter     = filter;
-        _mode       = mode;
-        _hostKind   = hostKind;
-        _scenarioId = scenarioId;
+        _inner           = inner;
+        _store           = store;
+        _filter          = filter;
+        _mode            = mode;
+        _hostKind        = hostKind;
+        _scenarioId      = scenarioId;
+        _redactionOptions = redactionOptions ?? LlmRecordingRedactionOptions.Default;
     }
 
     /// <inheritdoc />
@@ -79,15 +82,6 @@ public sealed class RefreshingLlmTransport : ILlmTransport, IDisposable
         IReadOnlyDictionary<string, string> responseHeaders,
         string body)
     {
-        var requestHeaders = LlmRecordingRedactor.Redact(request.Headers, out _);
-        var redactedResponseHeaders = LlmRecordingRedactor.Redact(responseHeaders, out _);
-
-        var recordedRequest = LlmRecordingFactory.CreateRequest(request, requestHeaders);
-        var recordedResponse = LlmRecordingFactory.CreateResponse(
-            (int)statusCode,
-            redactedResponseHeaders,
-            body);
-
         var metadata = IntegrationRecordingMetadataFactory.Create(
             _hostKind,
             _scenarioId,
@@ -98,16 +92,9 @@ public sealed class RefreshingLlmTransport : ILlmTransport, IDisposable
         if (!_filter.Matches(metadata))
             return;
 
-        var exchangeId = LlmRecordingExchangeKey.BuildExchangeId(
-            recordedRequest.Method,
-            recordedRequest.Path,
-            recordedRequest.Body);
-
-        var exchange = LlmRecordingFactory.CreateExchange(
-            exchangeId,
-            metadata,
-            recordedRequest,
-            recordedResponse);
+        var capture = new LlmRecordingCapture(request, statusCode, responseHeaders, body);
+        var exchange = LlmRecordingSanitizer.CreateExchange(capture, metadata, _redactionOptions);
+        var exchangeId = exchange.ExchangeId;
 
         var existing = _store.FindByExchangeId(_filter, exchangeId);
         if (existing is null)

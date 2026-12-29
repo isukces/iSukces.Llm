@@ -16,11 +16,13 @@ public sealed class LlmRecordedExchange
     /// <param name="metadata">Metadane pozyskania nagrania.</param>
     /// <param name="request">Zapisane żądanie.</param>
     /// <param name="response">Zapisana odpowiedź.</param>
+    /// <param name="redaction">Informacja o miejscach zredagowanych w nagraniu.</param>
     public LlmRecordedExchange(
         string exchangeId,
         LlmRecordingMetadata metadata,
         LlmRecordedRequest request,
-        LlmRecordedResponse response)
+        LlmRecordedResponse response,
+        LlmRecordingRedaction? redaction = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(exchangeId);
         ArgumentNullException.ThrowIfNull(metadata);
@@ -31,6 +33,7 @@ public sealed class LlmRecordedExchange
         Metadata   = metadata;
         Request    = request;
         Response   = response;
+        Redaction  = redaction ?? LlmRecordingRedaction.None;
     }
 
     /// <summary>
@@ -52,4 +55,10 @@ public sealed class LlmRecordedExchange
     ///     Zapisana odpowiedź.
     /// </summary>
     public LlmRecordedResponse Response { get; }
+
+    /// <summary>
+    ///     Informacja o miejscach zredagowanych w nagraniu. Nagranie może zawierać
+    ///     wyłącznie ślad redakcji, nigdy zredagowaną wartość.
+    /// </summary>
+    public LlmRecordingRedaction Redaction { get; }
 }

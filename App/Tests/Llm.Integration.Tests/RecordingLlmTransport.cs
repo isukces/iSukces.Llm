@@ -22,6 +22,7 @@ public sealed class RecordingLlmTransport : ILlmTransport, IDisposable
     private readonly LlmRecordingStore _store;
     private readonly LlmHostKind _hostKind;
     private readonly string _scenarioId;
+    private readonly LlmRecordingRedactionOptions _redactionOptions;
 
     /// <summary>
     ///     Tworzy warstwę nagrywającą.
@@ -34,16 +35,18 @@ public sealed class RecordingLlmTransport : ILlmTransport, IDisposable
         ILlmTransport inner,
         LlmRecordingStore store,
         LlmHostKind hostKind,
-        string scenarioId)
+        string scenarioId,
+        LlmRecordingRedactionOptions? redactionOptions = null)
     {
         ArgumentNullException.ThrowIfNull(inner);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentException.ThrowIfNullOrWhiteSpace(scenarioId);
 
-        _inner      = inner;
-        _store      = store;
-        _hostKind   = hostKind;
-        _scenarioId = scenarioId;
+        _inner           = inner;
+        _store           = store;
+        _hostKind        = hostKind;
+        _scenarioId      = scenarioId;
+        _redactionOptions = redactionOptions ?? LlmRecordingRedactionOptions.Default;
     }
 
     /// <inheritdoc />
@@ -70,14 +73,7 @@ public sealed class RecordingLlmTransport : ILlmTransport, IDisposable
         IReadOnlyDictionary<string, string> responseHeaders,
         string body)
     {
-        var requestHeaders = LlmRecordingRedactor.Redact(request.Headers, out _);
-        var redactedResponseHeaders = LlmRecordingRedactor.Redact(responseHeaders, out _);
-
-        var recordedRequest = LlmRecordingFactory.CreateRequest(request, requestHeaders);
-        var recordedResponse = LlmRecordingFactory.CreateResponse(
-            (int)statusCode,
-            redactedResponseHeaders,
-            body);
+        var capture = new LlmRecordingCapture(request, statusCode, responseHeaders, body);
 
         var metadata = IntegrationRecordingMetadataFactory.Create(
             _hostKind,
@@ -85,16 +81,7 @@ public sealed class RecordingLlmTransport : ILlmTransport, IDisposable
             request.JsonBody,
             DateTimeOffset.UtcNow);
 
-        var exchangeId = LlmRecordingExchangeKey.BuildExchangeId(
-            recordedRequest.Method,
-            recordedRequest.Path,
-            recordedRequest.Body);
-
-        var exchange = LlmRecordingFactory.CreateExchange(
-            exchangeId,
-            metadata,
-            recordedRequest,
-            recordedResponse);
+        var exchange = LlmRecordingSanitizer.CreateExchange(capture, metadata, _redactionOptions);
 
         _store.Save(exchange);
     }
