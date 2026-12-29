@@ -62,8 +62,8 @@ public static class IntegrationScenarioCatalog
     /// <param name="hostKind">Rodzaj hosta.</param>
     public static IReadOnlyList<IntegrationScenario> For(LlmHostKind hostKind)
     {
-        return
-        [
+        var scenarios = new List<IntegrationScenario>
+        {
             CreateModelsScenario(hostKind),
             CreateChatScenario(hostKind),
             CreateToolCallScenario(hostKind),
@@ -71,7 +71,10 @@ public static class IntegrationScenarioCatalog
             CreateStreamingScenario(hostKind),
             CreateTransportErrorScenario(hostKind),
             CreateUnsupportedFeatureScenario(hostKind)
-        ];
+        };
+
+        scenarios.AddRange(IntegrationAdvancedScenarioCatalog.For(hostKind));
+        return scenarios;
     }
 
     /// <summary>

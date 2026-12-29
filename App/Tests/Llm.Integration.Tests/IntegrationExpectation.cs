@@ -39,5 +39,21 @@ public enum IntegrationExpectation
     /// <summary>
     ///     Host jawnie odrzuca funkcję, której nie udostępnia.
     /// </summary>
-    UnsupportedFeature = 6
+    UnsupportedFeature = 6,
+
+    /// <summary>
+    ///     Host świadomie odrzuca żądanie - zwraca błąd HTTP zamiast odpowiedzi.
+    /// </summary>
+    HostRejectsRequest = 7,
+
+    /// <summary>
+    ///     Model wywołuje narzędzie, a wynik narzędzia wraca do rozmowy.
+    /// </summary>
+    ToolResultInConversation = 8,
+
+    /// <summary>
+    ///     Host zwraca odpowiedź strukturalną albo wywołanie narzędzia, gdy żądanie
+    ///     łączy obie funkcje.
+    /// </summary>
+    StructuredResponseWithTool = 9
 }

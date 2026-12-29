@@ -51,6 +51,15 @@ public static class IntegrationScenarioRunner
             case IntegrationExpectation.UnsupportedFeature:
                 await AssertUnsupportedFeatureAsync(context);
                 break;
+            case IntegrationExpectation.HostRejectsRequest:
+                await AssertHostRejectsRequestAsync(context, scenario);
+                break;
+            case IntegrationExpectation.ToolResultInConversation:
+                await AssertToolResultInConversationAsync(context, scenario);
+                break;
+            case IntegrationExpectation.StructuredResponseWithTool:
+                await AssertStructuredResponseWithToolAsync(context, scenario);
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(scenario), scenario.Expectation, "Nieznane oczekiwanie scenariusza.");
         }
@@ -84,8 +93,8 @@ public static class IntegrationScenarioRunner
         var model = await context.ResolveModelAsync();
         var conversation = scenario.CreateConversation(context.Profile, model);
 
-        var spec = IntegrationScenarioCatalog.DateTool;
-        var executor = new ToolExecutor([new ToolHandler(spec, _ => ToolResultValue.DateOnly(DateTime.Now))]);
+        var spec = ResolveToolSpec(scenario);
+        var executor = CreateExecutor(scenario, spec);
 
         var response = await context.ExecuteWithRetryAsync(
             client => client.CallCompletionsAsync(conversation, CancellationToken.None));
@@ -162,5 +171,100 @@ public static class IntegrationScenarioRunner
 
         await Assert.ThrowsAsync<LlmUnsupportedFeatureException>(
             () => client.CallCompletionsAsync(conversation, CancellationToken.None));
+    }
+
+    /// <summary>
+    ///     Sprawdza, że host świadomie odrzuca żądanie. Odrzucenie jest sygnałem
+    ///     rozumianym przez hosta, a nie awarią - dlatego oczekiwany jest błąd HTTP,
+    ///     a nie wyjątek transportowy.
+    /// </summary>
+    private static async Task AssertHostRejectsRequestAsync(IntegrationRunContext context, IntegrationScenario scenario)
+    {
+        var model = await context.ResolveModelAsync();
+        var conversation = scenario.CreateConversation(context.Profile, model);
+
+        var operation = new Func<Task>(async () =>
+        {
+            await context.ExecuteWithRetryAsync(
+                client => client.CallCompletionsAsync(conversation, CancellationToken.None));
+        });
+
+        var exception = await Assert.ThrowsAsync<LlmTransportException>(operation);
+
+        Assert.NotNull(exception.StatusCode);
+        Assert.NotEqual(HttpStatusCode.OK, exception.StatusCode);
+    }
+
+    /// <summary>
+    ///     Sprawdza, że wynik narzędzia wraca do rozmowy i model odpowiada na jego
+    ///     podstawie. Ścieżka przechodzi przez wykonanie narzędzia, dokładanie wyniku
+    ///     do rozmowy i drugie wywołanie hosta.
+    /// </summary>
+    private static async Task AssertToolResultInConversationAsync(IntegrationRunContext context, IntegrationScenario scenario)
+    {
+        var model = await context.ResolveModelAsync();
+        var conversation = scenario.CreateConversation(context.Profile, model);
+
+        var spec = ResolveToolSpec(scenario);
+        var executor = CreateExecutor(scenario, spec);
+
+        var response = await context.ExecuteWithRetryAsync(
+            client => client.CallCompletionsAsync(conversation, CancellationToken.None));
+        var choice = response.Choices[0];
+
+        if (choice.FinishReason.Kind != FinishReasonKind.ToolCalls)
+            Assert.Skip("Model nie zgłosił wywołania narzędzia - test nie jest miarodajny.");
+
+        var call = choice.Message.ToolCalls.Single();
+        var result = executor.Execute(call);
+        Assert.False(result.IsError);
+
+        var toolMessage = new ToolResultMessage(result.Id, result.Name, result.Content.Value);
+        var continued = conversation.Append(toolMessage);
+
+        var finalResponse = await context.ExecuteWithRetryAsync(
+            client => client.CallCompletionsAsync(continued, CancellationToken.None));
+
+        Assert.NotEmpty(finalResponse.Choices);
+        var finalChoice = finalResponse.Choices[0];
+        Assert.False(string.IsNullOrWhiteSpace(finalChoice.Message.Content));
+    }
+
+    /// <summary>
+    ///     Sprawdza, że host obsługuje odpowiedź strukturalną i wywołanie narzędzia
+    ///     w jednym żądaniu. Host może odpowiedzieć jednym z dwóch sposobów, więc
+    ///     wystarczy, że poprawnie obsługuje jedno z nich.
+    /// </summary>
+    private static async Task AssertStructuredResponseWithToolAsync(IntegrationRunContext context, IntegrationScenario scenario)
+    {
+        var model = await context.ResolveModelAsync();
+        var conversation = scenario.CreateConversation(context.Profile, model);
+
+        var response = await context.ExecuteWithRetryAsync(
+            client => client.CallCompletionsAsync(conversation, CancellationToken.None));
+
+        Assert.NotEmpty(response.Choices);
+        var choice = response.Choices[0];
+
+        var hasToolCall = choice.Message.ToolCalls.Length > 0;
+        var hasContent = !string.IsNullOrWhiteSpace(choice.Message.Content);
+
+        Assert.True(hasToolCall || hasContent,
+            "Host nie zwrócił ani wywołania narzędzia, ani treści odpowiedzi.");
+    }
+
+    private static ToolSpec ResolveToolSpec(IntegrationScenario scenario)
+    {
+        if (scenario.Tools.Length == 0)
+            throw new InvalidOperationException($"Scenariusz '{scenario.Id.Value}' nie definiuje narzędzi.");
+
+        return scenario.Tools[0];
+    }
+
+    private static ToolExecutor CreateExecutor(IntegrationScenario scenario, ToolSpec spec)
+    {
+        var result = scenario.ToolResult;
+        var handler = new ToolHandler(spec, _ => result);
+        return new ToolExecutor([handler]);
     }
 }

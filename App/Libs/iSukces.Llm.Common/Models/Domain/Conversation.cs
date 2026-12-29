@@ -34,6 +34,13 @@ public sealed class Conversation
     public ToolChoice ToolChoice { get; init; }
 
     /// <summary>
+    ///     Jawne wskazanie sposobu wyboru narzędzia. Uzupełnia <see cref="ToolChoice" />
+    ///     w przypadkach, gdy host wymaga wskazania konkretnej funkcji - wtedy
+    ///     wskazanie jest obiektem, a nie napisem.
+    /// </summary>
+    public ToolChoiceSelection? ToolSelection { get; init; }
+
+    /// <summary>
     ///     Temperatura generowania odpowiedzi.
     /// </summary>
     public double? Temperature { get; init; }
@@ -55,6 +62,7 @@ public sealed class Conversation
         {
             Tools          = Tools,
             ToolChoice     = ToolChoice,
+            ToolSelection  = ToolSelection,
             Temperature    = Temperature,
             ResponseFormat = ResponseFormat
         };

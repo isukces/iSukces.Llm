@@ -1,4 +1,3 @@
-using System;
 using iSukces.Llm.Common;
 using iSukces.Llm.Common.Domain;
 using iSukces.Llm.Common.Hosts;
@@ -22,27 +21,39 @@ public sealed class IntegrationScenario
     /// <param name="hostKind">Rodzaj hosta, wobec którego scenariusz jest wykonywany.</param>
     /// <param name="expectation">Oczekiwanie scenariusza.</param>
     /// <param name="conversationFactory">Fabryka rozmowy dla profilu hosta i modelu.</param>
-    /// <param name="requiredCapability">Możliwość hosta wymagana przez scenariusz.</param>
+    /// <param name="requiredCapabilities">Możliwości hosta wymagane przez scenariusz.</param>
     /// <param name="model">Model używany w scenariuszu, <c>null</c> oznacza model z konfiguracji.</param>
+    /// <param name="tools">Narzędzia udostępniane modelowi w scenariuszu.</param>
+    /// <param name="toolResult">Wynik zwracany przez narzędzia scenariusza.</param>
+    /// <param name="requiresSchemaReferences">
+    ///     Wymaganie wobec referencji <c>$ref</c> w schemacie odpowiedzi strukturalnej.
+    ///     <c>null</c> oznacza, że scenariusz nie zależy od obsługi referencji.
+    /// </param>
     public IntegrationScenario(
         LlmScenarioId id,
         string description,
         LlmHostKind hostKind,
         IntegrationExpectation expectation,
         Func<LlmHostProfile, string, Conversation> conversationFactory,
-        LlmHostCapabilities? requiredCapability = null,
-        string? model = null)
+        LlmHostCapabilities requiredCapabilities = LlmHostCapabilities.None,
+        string? model = null,
+        ToolSpec[]? tools = null,
+        ToolResultValue toolResult = default,
+        bool? requiresSchemaReferences = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(description);
         ArgumentNullException.ThrowIfNull(conversationFactory);
 
-        Id                  = id;
-        Description         = description;
-        HostKind            = hostKind;
-        Expectation         = expectation;
-        ConversationFactory = conversationFactory;
-        RequiredCapability  = requiredCapability;
-        Model               = model;
+        Id                      = id;
+        Description             = description;
+        HostKind                = hostKind;
+        Expectation             = expectation;
+        ConversationFactory     = conversationFactory;
+        RequiredCapabilities    = requiredCapabilities;
+        Model                   = model;
+        Tools                   = tools ?? [];
+        ToolResult              = toolResult;
+        RequiresSchemaReferences = requiresSchemaReferences;
     }
 
     /// <summary>
@@ -71,15 +82,32 @@ public sealed class IntegrationScenario
     public IntegrationExpectation Expectation { get; }
 
     /// <summary>
-    ///     Możliwość hosta wymagana przez scenariusz. Brak wymagania oznacza, że
+    ///     Możliwości hosta wymagane przez scenariusz. Brak wymagań oznacza, że
     ///     scenariusz może zostać wykonany przez każdy host.
     /// </summary>
-    public LlmHostCapabilities? RequiredCapability { get; }
+    public LlmHostCapabilities RequiredCapabilities { get; }
 
     /// <summary>
     ///     Model używany w scenariuszu, <c>null</c> oznacza model z konfiguracji przebiegu.
     /// </summary>
     public string? Model { get; }
+
+    /// <summary>
+    ///     Narzędzia udostępniane modelowi w scenariuszu.
+    /// </summary>
+    public ToolSpec[] Tools { get; }
+
+    /// <summary>
+    ///     Wynik zwracany przez narzędzia scenariusza. Scenariusze, które nie używają
+    ///     narzędzi, nie korzystają z tej wartości.
+    /// </summary>
+    public ToolResultValue ToolResult { get; }
+
+    /// <summary>
+    ///     Wymaganie wobec referencji <c>$ref</c> w schemacie odpowiedzi strukturalnej.
+    ///     <c>null</c> oznacza, że scenariusz nie zależy od obsługi referencji.
+    /// </summary>
+    public bool? RequiresSchemaReferences { get; }
 
     /// <summary>
     ///     Fabryka rozmowy wykonywanej w scenariuszu. Profil hosta i model są

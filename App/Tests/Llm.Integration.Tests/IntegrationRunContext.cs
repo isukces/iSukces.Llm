@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using iSukces.Llm.Common;
 using iSukces.Llm.Common.Hosts;
 using iSukces.Llm.Common.Recordings;
+using iSukces.Llm.Common.Schema;
 
 namespace Llm.Integration.Tests;
 
@@ -111,9 +112,17 @@ public sealed class IntegrationRunContext
         if (!_options.IsScenarioEnabled(Scenario.Id.Value))
             return $"Scenariusz '{Scenario.Id.Value}' nie jest włączony w tym przebiegu.";
 
-        var capability = Scenario.RequiredCapability;
-        if (capability is not null && !Profile.Supports(capability.Value))
-            return $"Host {Profile.Name} nie udostępnia funkcji {capability.Value}.";
+        var capabilities = Scenario.RequiredCapabilities;
+        if (capabilities != LlmHostCapabilities.None && !Profile.Supports(capabilities))
+            return $"Host {Profile.Name} nie udostępnia funkcji {capabilities}.";
+
+        var requiresReferences = Scenario.RequiresSchemaReferences;
+        if (requiresReferences is not null)
+        {
+            var allowsReferences = (Profile.SchemaFeatures & JSchemaFeatures.DoNotUseReferences) == 0;
+            if (requiresReferences.Value && !allowsReferences)
+                return $"Host {Profile.Name} nie obsługuje referencji $ref w schemacie odpowiedzi strukturalnej.";
+        }
 
         if (Mode == IntegrationRunMode.Replay)
             return null;
