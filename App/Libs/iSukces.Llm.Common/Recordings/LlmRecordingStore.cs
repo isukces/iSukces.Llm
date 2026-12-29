@@ -54,12 +54,25 @@ public sealed class LlmRecordingStore
         ArgumentNullException.ThrowIfNull(exchange);
 
         var path = GetPath(exchange.Metadata, exchange.ExchangeId);
-        var directory = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(directory))
-            Directory.CreateDirectory(directory);
+        Write(path, exchange);
+        return path;
+    }
 
-        var json = JsonConvert.SerializeObject(exchange, _settings);
-        File.WriteAllText(path, json, Encoding.UTF8);
+    /// <summary>
+    ///     Zapisuje nagranie pod wskazaną ścieżką względną. Ścieżka bywa inna niż
+    ///     wyliczona z metadanych - przy odświeżaniu nagranie ma pozostać w swoim
+    ///     dotychczasowym miejscu, mimo zmiany wersji hosta.
+    /// </summary>
+    /// <param name="relativePath">Ścieżka względna pliku nagrania.</param>
+    /// <param name="exchange">Nagranie do zapisania.</param>
+    /// <returns>Pełna ścieżka zapisanego pliku.</returns>
+    public string SaveTo(string relativePath, LlmRecordedExchange exchange)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+        ArgumentNullException.ThrowIfNull(exchange);
+
+        var path = Path.Combine(RootDirectory, relativePath);
+        Write(path, exchange);
         return path;
     }
 
@@ -110,6 +123,77 @@ public sealed class LlmRecordingStore
     }
 
     /// <summary>
+    ///     Znajduje nagranie o podanym identyfikatorze wymiany, spełniające warunki filtra.
+    ///     Wyszukiwanie nie zależy od wersji hosta zapisanej w metadanych, bo odświeżenie
+    ///     ma rozpoznawać nagranie istniejące, nawet gdy powstało w innej wersji hosta.
+    /// </summary>
+    /// <param name="filter">Filtr wyznaczający podzbiór nagrań.</param>
+    /// <param name="exchangeId">Identyfikator wymiany.</param>
+    public LlmRecordingEntry? FindByExchangeId(LlmRecordingRefreshFilter filter, string exchangeId)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentException.ThrowIfNullOrWhiteSpace(exchangeId);
+
+        var fileName = LlmRecordingPathBuilder.BuildFileName(exchangeId);
+        var paths = ListRelativePaths();
+        foreach (var relativePath in paths)
+        {
+            if (!relativePath.EndsWith("/" + fileName, StringComparison.Ordinal))
+                continue;
+
+            var exchange = Load(relativePath);
+            if (!filter.Matches(exchange.Metadata))
+                continue;
+
+            return new LlmRecordingEntry(relativePath, exchange);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Zwraca nagrania spełniające warunki filtra wraz z ich ścieżkami względnymi.
+    ///     Ścieżka jest potrzebna, bo odświeżenie musi wskazać plik do usunięcia,
+    ///     a nie tylko obiekt nagrania.
+    /// </summary>
+    /// <param name="filter">Filtr wyznaczający podzbiór nagrań.</param>
+    public IReadOnlyList<LlmRecordingEntry> ListEntries(LlmRecordingRefreshFilter filter)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+
+        var entries = new List<LlmRecordingEntry>();
+        var paths = ListRelativePaths();
+        foreach (var relativePath in paths)
+        {
+            var exchange = Load(relativePath);
+            if (!filter.Matches(exchange.Metadata))
+                continue;
+
+            entries.Add(new LlmRecordingEntry(relativePath, exchange));
+        }
+
+        return entries;
+    }
+
+    /// <summary>
+    ///     Usuwa nagranie wskazane ścieżką względną. Usunięcie nagrania, którego
+    ///     nie ma w magazynie, nie jest błędem - brak nagrania oznacza już stan docelowy.
+    /// </summary>
+    /// <param name="relativePath">Ścieżka względna pliku nagrania.</param>
+    /// <returns><c>true</c>, gdy plik został usunięty.</returns>
+    public bool Delete(string relativePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+
+        var path = Path.Combine(RootDirectory, relativePath);
+        if (!File.Exists(path))
+            return false;
+
+        File.Delete(path);
+        return true;
+    }
+
+    /// <summary>
     ///     Zwraca listę względnych ścieżek nagrań leżących w poddrzewie wskazanym
     ///     prefiksem katalogu. Prefiks <c>null</c> oznacza cały magazyn.
     /// </summary>
@@ -135,5 +219,15 @@ public sealed class LlmRecordingStore
 
         paths.Sort(StringComparer.Ordinal);
         return paths;
+    }
+
+    private void Write(string path, LlmRecordedExchange exchange)
+    {
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory))
+            Directory.CreateDirectory(directory);
+
+        var json = JsonConvert.SerializeObject(exchange, _settings);
+        File.WriteAllText(path, json, Encoding.UTF8);
     }
 }

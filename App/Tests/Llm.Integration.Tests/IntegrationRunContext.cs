@@ -18,6 +18,7 @@ namespace Llm.Integration.Tests;
 public sealed class IntegrationRunContext
 {
     private readonly IntegrationRunOptions _options;
+    private readonly ILlmTransport? _transportOverride;
 
     /// <summary>
     ///     Tworzy kontekst wykonania scenariusza.
@@ -28,7 +29,8 @@ public sealed class IntegrationRunContext
     public IntegrationRunContext(
         IntegrationScenario scenario,
         IntegrationHostConfiguration host,
-        IntegrationRunOptions options)
+        IntegrationRunOptions options,
+        ILlmTransport? transportOverride = null)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(host);
@@ -37,6 +39,7 @@ public sealed class IntegrationRunContext
         Scenario = scenario;
         Host     = host;
         _options = options;
+        _transportOverride = transportOverride;
     }
 
     /// <summary>
@@ -81,6 +84,9 @@ public sealed class IntegrationRunContext
     /// </summary>
     public ILlmTransport CreateTransport()
     {
+        if (_transportOverride is not null)
+            return _transportOverride;
+
         var mode = Mode;
         if (mode == IntegrationRunMode.Live)
             return new HttpLlmTransport(CreateHttpClient(), ownsHttpClient: true);
