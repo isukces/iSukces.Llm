@@ -23,6 +23,8 @@ public sealed class RecordingLlmTransport : ILlmTransport, IDisposable
     private readonly LlmHostKind _hostKind;
     private readonly string _scenarioId;
     private readonly LlmRecordingRedactionOptions _redactionOptions;
+    private readonly LlmModelAlias? _modelAlias;
+    private readonly IntegrationModelAliasResolver? _aliasResolver;
 
     /// <summary>
     ///     Tworzy warstwę nagrywającą.
@@ -31,12 +33,17 @@ public sealed class RecordingLlmTransport : ILlmTransport, IDisposable
     /// <param name="store">Magazyn nagrań.</param>
     /// <param name="hostKind">Rodzaj hosta.</param>
     /// <param name="scenarioId">Identyfikator scenariusza.</param>
+    /// <param name="redactionOptions">Konfiguracja redakcji sekretów.</param>
+    /// <param name="modelAlias">Alias modelu zapisywany w metadanych nagrania.</param>
+    /// <param name="aliasResolver">Resolver aliasów służący do rozpoznania aliasu po nazwie modelu.</param>
     public RecordingLlmTransport(
         ILlmTransport inner,
         LlmRecordingStore store,
         LlmHostKind hostKind,
         string scenarioId,
-        LlmRecordingRedactionOptions? redactionOptions = null)
+        LlmRecordingRedactionOptions? redactionOptions = null,
+        LlmModelAlias? modelAlias = null,
+        IntegrationModelAliasResolver? aliasResolver = null)
     {
         ArgumentNullException.ThrowIfNull(inner);
         ArgumentNullException.ThrowIfNull(store);
@@ -47,6 +54,8 @@ public sealed class RecordingLlmTransport : ILlmTransport, IDisposable
         _hostKind        = hostKind;
         _scenarioId      = scenarioId;
         _redactionOptions = redactionOptions ?? LlmRecordingRedactionOptions.Default;
+        _modelAlias      = modelAlias;
+        _aliasResolver   = aliasResolver;
     }
 
     /// <inheritdoc />
@@ -79,11 +88,24 @@ public sealed class RecordingLlmTransport : ILlmTransport, IDisposable
             _hostKind,
             _scenarioId,
             request.JsonBody,
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            ResolveAlias(request.JsonBody));
 
         var exchange = LlmRecordingSanitizer.CreateExchange(capture, metadata, _redactionOptions);
 
         _store.Save(exchange);
+    }
+
+    private LlmModelAlias? ResolveAlias(string? requestBody)
+    {
+        if (_modelAlias is not null)
+            return _modelAlias;
+
+        if (_aliasResolver is null)
+            return null;
+
+        var model = IntegrationRecordingMetadataFactory.ExtractModel(requestBody);
+        return _aliasResolver.FindAliasForModel(model);
     }
 
     /// <inheritdoc />

@@ -106,7 +106,21 @@ public static class IntegrationSettings
 
         var redactionOptions = LlmRecordingRedactionProfiles.Get(HostKind);
         var inner = new HttpLlmTransport(CreateHttpClient(), ownsHttpClient: true);
-        return new RecordingLlmTransport(inner, store, HostKind, scenarioId, redactionOptions);
+        var resolver = IntegrationModelAliasResolver.Create(RunOptions.RecordingsRoot, HostKind);
+        var alias = CreateModelAlias();
+        return new RecordingLlmTransport(inner, store, HostKind, scenarioId, redactionOptions, alias, resolver);
+    }
+
+    /// <summary>
+    ///     Tworzy alias modelu wskazany w konfiguracji przebiegu, <c>null</c> oznacza brak aliasu.
+    /// </summary>
+    public static LlmModelAlias? CreateModelAlias()
+    {
+        var configured = RunOptions.ModelAlias;
+        if (string.IsNullOrWhiteSpace(configured))
+            return null;
+
+        return new LlmModelAlias(configured);
     }
 
     private static HttpClient CreateHttpClient()

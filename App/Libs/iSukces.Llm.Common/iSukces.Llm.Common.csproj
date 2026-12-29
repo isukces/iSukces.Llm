@@ -39,6 +39,11 @@
       <DesignTime>True</DesignTime>
       <DependentUpon>ToolResultValue.Auto.tt</DependentUpon>
     </Compile>
+    <Compile Update="Recordings\ModelAlias.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>ModelAlias.tt</DependentUpon>
+    </Compile>
     <None Update="Primitive.tt">
       <Generator>TextTemplatingFileGenerator</Generator>
       <LastGenOutput>Primitive.cs</LastGenOutput>
@@ -46,6 +51,10 @@
     <None Update="Tools\ToolResultValue.Auto.tt">
       <Generator>TextTemplatingFileGenerator</Generator>
       <LastGenOutput>ToolResultValue.Auto.cs</LastGenOutput>
+    </None>
+    <None Update="Recordings\ModelAlias.tt">
+      <Generator>TextTemplatingFileGenerator</Generator>
+      <LastGenOutput>ModelAlias.cs</LastGenOutput>
     </None>
     <Using Include="Newtonsoft.Json.Serialization" />
     <Using Include="Newtonsoft.Json.Linq" />

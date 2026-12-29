@@ -109,6 +109,8 @@ public sealed class IntegrationRecordingRefresher
         var httpClient = CreateHttpClient(host);
         var inner = new HttpLlmTransport(httpClient, ownsHttpClient: true);
         var redactionOptions = LlmRecordingRedactionProfiles.Get(hostKind);
+        var resolver = IntegrationModelAliasResolver.Create(_options.RecordingsRoot, hostKind);
+        var alias = CreateModelAlias();
         var transport = new RefreshingLlmTransport(
             inner,
             _store,
@@ -116,12 +118,15 @@ public sealed class IntegrationRecordingRefresher
             mode,
             hostKind,
             scenario.Id.Value,
-            redactionOptions);
+            redactionOptions,
+            alias,
+            resolver);
 
         var context = new IntegrationRunContext(scenario, host, _options, transport);
         try
         {
             await IntegrationScenarioRunner.RunAsync(context, scenario).ConfigureAwait(false);
+            await RefreshAliasMappingAsync(host, alias, cancellationToken).ConfigureAwait(false);
             return null;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -133,6 +138,45 @@ public sealed class IntegrationRecordingRefresher
         {
             transport.Dispose();
         }
+    }
+
+    private LlmModelAlias? CreateModelAlias()
+    {
+        var configured = _options.ModelAlias;
+        if (string.IsNullOrWhiteSpace(configured))
+            return null;
+
+        return new LlmModelAlias(configured);
+    }
+
+    /// <summary>
+    ///     Odświeża mapowanie aliasu wobec aktualnego katalogu modeli hosta. Alias
+    ///     wskazuje model logiczny, a mapowanie wskazuje konkretny model - dzięki temu
+    ///     zniknięcie modelu u dostawcy naprawia odświeżenie mapowania dla tego hosta.
+    /// </summary>
+    private async Task RefreshAliasMappingAsync(
+        IntegrationHostConfiguration host,
+        LlmModelAlias? alias,
+        CancellationToken cancellationToken)
+    {
+        if (alias is null)
+            return;
+
+        using var httpClient = CreateHttpClient(host);
+        using var client = new HttpLlmTransport(httpClient, ownsHttpClient: false);
+        var profile = LlmHostProfiles.Get(host.Kind);
+        var protocol = LlmHostFactory.CreateProtocol(profile);
+
+        var options = LlmClientOptions.ForAddress(host.BaseAddress);
+        if (!string.IsNullOrWhiteSpace(host.ApiKey))
+            options.ApiKey = host.ApiKey;
+
+        using var llmClient = new LlmClient(options, protocol, client, ownsTransport: false);
+        var models = await llmClient.GetModelsAsync(cancellationToken).ConfigureAwait(false);
+        var names = models.Select(x => x.Id).ToArray();
+
+        var resolver = IntegrationModelAliasResolver.Create(_options.RecordingsRoot, host.Kind);
+        resolver.Resolve(alias.Value, names);
     }
 
     private static bool HasRecording(LlmRecordingStore store, LlmHostKind hostKind, IntegrationScenario scenario)

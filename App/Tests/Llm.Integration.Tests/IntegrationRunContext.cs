@@ -98,7 +98,8 @@ public sealed class IntegrationRunContext
             return new ReplayLlmTransport(store, Host.Kind, scenarioId);
 
         var inner = new HttpLlmTransport(CreateHttpClient(), ownsHttpClient: true);
-        return new RecordingLlmTransport(inner, store, Host.Kind, scenarioId);
+        var resolver = IntegrationModelAliasResolver.Create(_options.RecordingsRoot, Host.Kind);
+        return new RecordingLlmTransport(inner, store, Host.Kind, scenarioId, null, ModelAlias, resolver);
     }
 
     /// <summary>
@@ -130,14 +131,18 @@ public sealed class IntegrationRunContext
     }
 
     /// <summary>
-    ///     Zwraca model do testów - z konfiguracji, z nagrania albo pierwszego modelu
-    ///     rozmawiającego udostępnianego przez hosta.
+    ///     Zwraca model do testów - z konfiguracji, z aliasu, z nagrania albo pierwszego
+    ///     modelu rozmawiającego udostępnianego przez hosta.
     /// </summary>
     public async Task<string> ResolveModelAsync()
     {
         var configured = Scenario.Model ?? _options.Model;
         if (!string.IsNullOrWhiteSpace(configured))
             return configured;
+
+        var alias = ModelAlias;
+        if (alias is not null)
+            return await ResolveModelByAliasAsync(alias.Value).ConfigureAwait(false);
 
         if (Mode == IntegrationRunMode.Replay)
         {
@@ -158,6 +163,46 @@ public sealed class IntegrationRunContext
             return chatModels[0].Id;
 
         return models[0].Id;
+    }
+
+    /// <summary>
+    ///     Alias modelu obowiązujący dla scenariusza, <c>null</c> oznacza brak aliasu.
+    /// </summary>
+    public LlmModelAlias? ModelAlias
+    {
+        get
+        {
+            var configured = _options.ModelAlias;
+            if (string.IsNullOrWhiteSpace(configured))
+                return null;
+
+            return new LlmModelAlias(configured);
+        }
+    }
+
+    private async Task<string> ResolveModelByAliasAsync(LlmModelAlias alias)
+    {
+        if (Mode == IntegrationRunMode.Replay)
+        {
+            var recorded = FindRecordedModel();
+            if (!string.IsNullOrWhiteSpace(recorded))
+                return recorded;
+
+            return IntegrationRecordingMetadataFactory.UnknownModel;
+        }
+
+        using var client = CreateClient();
+        var models = await client.GetModelsAsync(CancellationToken.None);
+        var names = models.Select(x => x.Id).ToArray();
+
+        var resolver = IntegrationModelAliasResolver.Create(_options.RecordingsRoot, Host.Kind);
+        var resolved = resolver.Resolve(alias, names);
+        if (resolved is not null)
+            return resolved;
+
+        throw new InvalidOperationException(
+            $"Alias modelu '{alias.Value}' nie daje się rozwiązać wobec hosta {Host.Kind}. "
+            + "Odśwież mapowanie aliasów dla tego hosta.");
     }
 
     /// <summary>

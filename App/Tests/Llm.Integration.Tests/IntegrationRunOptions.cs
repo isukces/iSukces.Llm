@@ -39,6 +39,11 @@ public sealed class IntegrationRunOptions
     public const string RecordingsRootVariable = "LLM_TEST_RECORDINGS_ROOT";
 
     /// <summary>
+    ///     Nazwa zmiennej środowiskowej wskazującej alias modelu używany w testach.
+    /// </summary>
+    public const string ModelAliasVariable = "LLM_TEST_MODEL_ALIAS";
+
+    /// <summary>
     ///     Domyślny identyfikator scenariusza używany, gdy nie wskazano innego.
     /// </summary>
     public const string DefaultScenarioId = "default";
@@ -51,12 +56,14 @@ public sealed class IntegrationRunOptions
     /// <param name="scenarios">Scenariusze objęte przebiegiem; pusta lista oznacza wszystkie scenariusze.</param>
     /// <param name="model">Model używany w testach, <c>null</c> oznacza model z konfiguracji hosta.</param>
     /// <param name="recordingsRoot">Katalog główny magazynu nagrań.</param>
+    /// <param name="modelAlias">Alias modelu używany w testach, <c>null</c> oznacza brak aliasu.</param>
     public IntegrationRunOptions(
         IntegrationRunMode mode,
         IReadOnlyList<LlmHostKind> hosts,
         IReadOnlyList<string> scenarios,
         string? model,
-        string recordingsRoot)
+        string recordingsRoot,
+        string? modelAlias = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(recordingsRoot);
 
@@ -65,6 +72,7 @@ public sealed class IntegrationRunOptions
         Scenarios      = scenarios;
         Model          = model;
         RecordingsRoot = recordingsRoot;
+        ModelAlias     = modelAlias;
     }
 
     /// <summary>
@@ -92,6 +100,12 @@ public sealed class IntegrationRunOptions
     ///     Katalog główny magazynu nagrań.
     /// </summary>
     public string RecordingsRoot { get; }
+
+    /// <summary>
+    ///     Alias modelu używany w testach. Alias jest stabilną nazwą logiczną,
+    ///     dzięki czemu zniknięcie modelu u dostawcy nie psuje testów.
+    /// </summary>
+    public string? ModelAlias { get; }
 
     /// <summary>
     ///     Wyznacza tryb pracy obowiązujący dla wskazanego hosta. Hosty spoza listy
@@ -133,12 +147,13 @@ public sealed class IntegrationRunOptions
         var hosts = ParseHosts(Environment.GetEnvironmentVariable(ModeHostsVariable));
         var scenarios = ParseScenarios(Environment.GetEnvironmentVariable(ScenariosVariable));
         var model = Environment.GetEnvironmentVariable(ModelVariable);
+        var modelAlias = Environment.GetEnvironmentVariable(ModelAliasVariable);
 
         var recordingsRoot = Environment.GetEnvironmentVariable(RecordingsRootVariable);
         if (string.IsNullOrWhiteSpace(recordingsRoot))
             recordingsRoot = DefaultRecordingsRoot();
 
-        return new IntegrationRunOptions(mode, hosts, scenarios, model, recordingsRoot);
+        return new IntegrationRunOptions(mode, hosts, scenarios, model, recordingsRoot, modelAlias);
     }
 
     /// <summary>

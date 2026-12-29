@@ -26,11 +26,13 @@ public static class IntegrationRecordingMetadataFactory
     /// <param name="scenarioId">Identyfikator scenariusza.</param>
     /// <param name="requestBody">Treść żądania, z której odczytywany jest model.</param>
     /// <param name="capturedAt">Data i godzina pozyskania nagrania.</param>
+    /// <param name="modelAlias">Alias modelu, pod którym nagranie zostało pozyskane.</param>
     public static LlmRecordingMetadata Create(
         LlmHostKind hostKind,
         string scenarioId,
         string? requestBody,
-        DateTimeOffset capturedAt)
+        DateTimeOffset capturedAt,
+        LlmModelAlias? modelAlias = null)
     {
         var profile = LlmHostProfiles.Get(hostKind);
         var model = ExtractModel(requestBody);
@@ -41,7 +43,9 @@ public static class IntegrationRecordingMetadataFactory
             hostKind.FromHostKind(),
             profile.HostVersion,
             new LlmModelId(model),
-            new LlmScenarioId(scenarioId));
+            new LlmScenarioId(scenarioId),
+            LlmRecordingOrigin.RealSystem,
+            modelAlias);
     }
 
     /// <summary>

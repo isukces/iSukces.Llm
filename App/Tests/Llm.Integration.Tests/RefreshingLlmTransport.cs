@@ -25,6 +25,8 @@ public sealed class RefreshingLlmTransport : ILlmTransport, IDisposable
     private readonly LlmHostKind _hostKind;
     private readonly string _scenarioId;
     private readonly LlmRecordingRedactionOptions _redactionOptions;
+    private readonly LlmModelAlias? _modelAlias;
+    private readonly IntegrationModelAliasResolver? _aliasResolver;
 
     /// <summary>
     ///     Tworzy warstwę odświeżającą.
@@ -42,7 +44,9 @@ public sealed class RefreshingLlmTransport : ILlmTransport, IDisposable
         LlmRecordingRefreshMode mode,
         LlmHostKind hostKind,
         string scenarioId,
-        LlmRecordingRedactionOptions? redactionOptions = null)
+        LlmRecordingRedactionOptions? redactionOptions = null,
+        LlmModelAlias? modelAlias = null,
+        IntegrationModelAliasResolver? aliasResolver = null)
     {
         ArgumentNullException.ThrowIfNull(inner);
         ArgumentNullException.ThrowIfNull(store);
@@ -56,6 +60,8 @@ public sealed class RefreshingLlmTransport : ILlmTransport, IDisposable
         _hostKind        = hostKind;
         _scenarioId      = scenarioId;
         _redactionOptions = redactionOptions ?? LlmRecordingRedactionOptions.Default;
+        _modelAlias      = modelAlias;
+        _aliasResolver   = aliasResolver;
     }
 
     /// <inheritdoc />
@@ -86,7 +92,8 @@ public sealed class RefreshingLlmTransport : ILlmTransport, IDisposable
             _hostKind,
             _scenarioId,
             request.JsonBody,
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            ResolveAlias(request.JsonBody));
 
         // Nagranie spoza filtra nie należy do odświeżania - nie zapisujemy go wcale.
         if (!_filter.Matches(metadata))
@@ -108,6 +115,18 @@ public sealed class RefreshingLlmTransport : ILlmTransport, IDisposable
             return;
 
         _store.SaveTo(existing.RelativePath, exchange);
+    }
+
+    private LlmModelAlias? ResolveAlias(string? requestBody)
+    {
+        if (_modelAlias is not null)
+            return _modelAlias;
+
+        if (_aliasResolver is null)
+            return null;
+
+        var model = IntegrationRecordingMetadataFactory.ExtractModel(requestBody);
+        return _aliasResolver.FindAliasForModel(model);
     }
 
     /// <inheritdoc />

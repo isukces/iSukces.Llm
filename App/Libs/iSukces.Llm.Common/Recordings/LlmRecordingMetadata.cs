@@ -23,6 +23,7 @@ public sealed class LlmRecordingMetadata
     /// <param name="model">Nazwa modelu użyta w nagraniu.</param>
     /// <param name="scenarioId">Identyfikator scenariusza, do którego należy nagranie.</param>
     /// <param name="origin">Pochodzenie nagrania - realny host albo przykład ręczny.</param>
+    /// <param name="modelAlias">Alias modelu, pod którym nagranie zostało pozyskane.</param>
     public LlmRecordingMetadata(
         DateTimeOffset capturedAt,
         LlmHostKind hostKind,
@@ -30,7 +31,8 @@ public sealed class LlmRecordingMetadata
         string hostVersion,
         LlmModelId model,
         LlmScenarioId scenarioId,
-        LlmRecordingOrigin origin = LlmRecordingOrigin.RealSystem)
+        LlmRecordingOrigin origin = LlmRecordingOrigin.RealSystem,
+        LlmModelAlias? modelAlias = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostVersion);
 
@@ -58,6 +60,7 @@ public sealed class LlmRecordingMetadata
         Model          = model;
         ScenarioId     = scenarioId;
         Origin         = origin;
+        ModelAlias     = modelAlias;
     }
 
     /// <summary>
@@ -95,6 +98,13 @@ public sealed class LlmRecordingMetadata
     ///     Pochodzenie nagrania - realny host albo przykład ręczny.
     /// </summary>
     public LlmRecordingOrigin Origin { get; }
+
+    /// <summary>
+    ///     Alias modelu, pod którym nagranie zostało pozyskane. Alias jest stabilną
+    ///     nazwą logiczną, więc nagranie pozostaje rozpoznawalne także wtedy, gdy
+    ///     dostawca zmieni nazwę modelu.
+    /// </summary>
+    public LlmModelAlias? ModelAlias { get; }
 
     /// <summary>
     ///     Informuje, czy nagranie pochodzi z realnie uruchomionego hosta.
