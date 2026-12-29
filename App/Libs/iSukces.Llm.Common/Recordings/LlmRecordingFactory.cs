@@ -41,6 +41,22 @@ public static class LlmRecordingFactory
     }
 
     /// <summary>
+    ///     Tworzy zapisaną odpowiedź na podstawie statusu HTTP i nagłówków.
+    /// </summary>
+    /// <param name="statusCode">Status HTTP odpowiedzi.</param>
+    /// <param name="headers">Nagłówki odpowiedzi po redakcji.</param>
+    /// <param name="body">Treść odpowiedzi.</param>
+    public static LlmRecordedResponse CreateResponse(
+        int statusCode,
+        IReadOnlyDictionary<string, string> headers,
+        string? body)
+    {
+        ArgumentNullException.ThrowIfNull(headers);
+
+        return new LlmRecordedResponse(statusCode, headers, body);
+    }
+
+    /// <summary>
     ///     Tworzy nagranie wymiany z hostem.
     /// </summary>
     /// <param name="exchangeId">Identyfikator wymiany w obrębie scenariusza.</param>

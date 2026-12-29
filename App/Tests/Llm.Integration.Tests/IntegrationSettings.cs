@@ -1,10 +1,12 @@
 using System;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using iSukces.Llm.Common;
 using iSukces.Llm.Common.Hosts;
+using iSukces.Llm.Common.Recordings;
 
 namespace Llm.Integration.Tests;
 
@@ -42,6 +44,16 @@ public static class IntegrationSettings
     public static LlmHostKind HostKind => ParseHostKind(Environment.GetEnvironmentVariable(HostVariable));
 
     /// <summary>
+    ///     Konfiguracja trybu pracy testów integracyjnych.
+    /// </summary>
+    public static IntegrationRunOptions RunOptions { get; } = IntegrationRunOptions.FromEnvironment();
+
+    /// <summary>
+    ///     Tryb pracy obowiązujący dla wybranego hosta.
+    /// </summary>
+    public static IntegrationRunMode RunMode => RunOptions.EffectiveMode(HostKind);
+
+    /// <summary>
     ///     Adres bazowy hosta. Domyślnie adres z profilu wybranego hosta.
     /// </summary>
     public static string BaseAddress
@@ -59,7 +71,7 @@ public static class IntegrationSettings
     /// <summary>
     ///     Model używany w testach. Domyślnie pierwszy model udostępniany przez hosta.
     /// </summary>
-    public static string? Model => Environment.GetEnvironmentVariable(ModelVariable);
+    public static string? Model => RunOptions.Model ?? Environment.GetEnvironmentVariable(ModelVariable);
 
     /// <summary>
     ///     Token uwierzytelniający. Brak tokenu oznacza brak nagłówka <c>Authorization</c>.
@@ -69,6 +81,8 @@ public static class IntegrationSettings
     /// <summary>
     ///     Tworzy klienta dla wybranego hosta. Protokół wynika z rodzaju hosta,
     ///     więc nie można połączyć hosta z protokołem, którego nie udostępnia.
+    ///     Warstwa transportu zależy od trybu pracy - odtwarzanie, nagrywanie
+    ///     albo wykonanie realne.
     /// </summary>
     public static LlmClient CreateClient()
     {
@@ -82,15 +96,48 @@ public static class IntegrationSettings
         if (!string.IsNullOrWhiteSpace(apiKey))
             options.ApiKey = apiKey;
 
-        return new LlmClient(options, protocol);
+        var transport = CreateTransport();
+        return new LlmClient(options, protocol, transport, ownsTransport: true);
+    }
+
+    /// <summary>
+    ///     Tworzy warstwę transportu właściwą dla bieżącego trybu pracy.
+    /// </summary>
+    public static ILlmTransport CreateTransport()
+    {
+        var mode = RunMode;
+        if (mode == IntegrationRunMode.Live)
+            return new HttpLlmTransport(CreateHttpClient(), ownsHttpClient: true);
+
+        var store = new LlmRecordingStore(RunOptions.RecordingsRoot);
+        if (mode == IntegrationRunMode.Replay)
+            return new ReplayLlmTransport(store, HostKind, RunOptions.ScenarioId);
+
+        var inner = new HttpLlmTransport(CreateHttpClient(), ownsHttpClient: true);
+        return new RecordingLlmTransport(inner, store, HostKind, RunOptions.ScenarioId);
+    }
+
+    private static HttpClient CreateHttpClient()
+    {
+        return new HttpClient
+        {
+            BaseAddress = new Uri(BaseAddress, UriKind.Absolute),
+            // Limit czasu obsługuje transport (pozwala odróżnić timeout od anulowania
+            // przez użytkownika), więc wewnętrzny limit klienta HTTP zostaje wyłączony.
+            Timeout = Timeout.InfiniteTimeSpan
+        };
     }
 
     /// <summary>
     ///     Sprawdza, czy host odpowiada. Zwraca <c>null</c>, gdy host jest dostępny,
-    ///     a w przeciwnym razie opis przyczyny pominięcia testu.
+    ///     a w przeciwnym razie opis przyczyny pominięcia testu. W trybie odtwarzania
+    ///     host nie musi być uruchomiony - wystarczy, że istnieje nagranie.
     /// </summary>
     public static async Task<string?> CheckAvailabilityAsync()
     {
+        if (RunMode == IntegrationRunMode.Replay)
+            return null;
+
         try
         {
             using var client = CreateClient();
@@ -144,6 +191,9 @@ public static class IntegrationSettings
         var configured = Model;
         if (!string.IsNullOrWhiteSpace(configured))
             return configured;
+
+        if (RunMode == IntegrationRunMode.Replay)
+            return IntegrationRecordingMetadataFactory.UnknownModel;
 
         using var client = CreateClient();
         var models = await client.GetModelsAsync(CancellationToken.None);

@@ -106,6 +106,16 @@ public sealed class LlmRecordingStore
     /// </summary>
     public IReadOnlyList<string> ListRelativePaths()
     {
+        return ListRelativePaths(null);
+    }
+
+    /// <summary>
+    ///     Zwraca listę względnych ścieżek nagrań leżących w poddrzewie wskazanym
+    ///     prefiksem katalogu. Prefiks <c>null</c> oznacza cały magazyn.
+    /// </summary>
+    /// <param name="relativeDirectoryPrefix">Prefiks względnej ścieżki katalogu.</param>
+    public IReadOnlyList<string> ListRelativePaths(string? relativeDirectoryPrefix)
+    {
         if (!Directory.Exists(RootDirectory))
             return [];
 
@@ -114,7 +124,13 @@ public sealed class LlmRecordingStore
         foreach (var file in files)
         {
             var relative = Path.GetRelativePath(RootDirectory, file);
-            paths.Add(relative.Replace(Path.DirectorySeparatorChar, '/'));
+            var normalized = relative.Replace(Path.DirectorySeparatorChar, '/');
+
+            if (!string.IsNullOrEmpty(relativeDirectoryPrefix) &&
+                !normalized.StartsWith(relativeDirectoryPrefix + "/", StringComparison.Ordinal))
+                continue;
+
+            paths.Add(normalized);
         }
 
         paths.Sort(StringComparer.Ordinal);
