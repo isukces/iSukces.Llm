@@ -51,6 +51,11 @@
         {
             ValidationExpression = "value is null || value.Trim().Length == 0 || System.Text.RegularExpressions.Regex.IsMatch(value.Trim(), \"^[A-Za-z0-9_.-]{1,64}$\")",
             ValidationMessage    = "Tool name must contain up to 64 characters from the [A-Za-z0-9_.-] set."
+        },
+        new ValidatedStringKey("LlmScenarioId")
+        {
+            ValidationExpression = "value is null || value.Trim().Length == 0 || System.Text.RegularExpressions.Regex.IsMatch(value.Trim(), \"^[A-Za-z0-9_.-]{1,64}$\")",
+            ValidationMessage    = "Scenario identifier must contain up to 64 characters from the [A-Za-z0-9_.-] set."
         }
     };
 
