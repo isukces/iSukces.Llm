@@ -1,3 +1,4 @@
+#pragma warning disable CS0618
 using System.Collections.Generic;
 using System.Linq;
 using iSukces.Llm.Common.Domain;
@@ -223,3 +224,5 @@ public sealed class OllamaProtocol : ILlmProtocol
         };
     }
 }
+
+#pragma warning restore CS0618

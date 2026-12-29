@@ -1,3 +1,4 @@
+#pragma warning disable CS0618
 using iSukces.Llm.Bielik;
 using iSukces.Llm.Common;
 using iSukces.Llm.Common.Schema;
@@ -174,3 +175,5 @@ public class RegressionTests
     6. Zgodność listy modeli z rzeczywistym stanem hosta.
     */
 }
+
+#pragma warning restore CS0618

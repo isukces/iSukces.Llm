@@ -1,3 +1,4 @@
+#pragma warning disable CS0618
 using System.Linq;
 using iSukces.Llm.Common.Domain;
 using iSukces.Llm.Common.Schema;
@@ -144,3 +145,5 @@ internal sealed class OllamaOptions
         return Temperature.HasValue;
     }
 }
+
+#pragma warning restore CS0618

@@ -34,6 +34,17 @@ public class SchemaTests
         [System.ComponentModel.Description("Składniki potrawy")]
         [JsonSchemaRequired]
         public List<Ingredient> Ingredients { get; set; } = [];
+
+        [System.ComponentModel.Description("Poziom trudności")]
+        [JsonSchemaRequired]
+        public Difficulty Difficulty { get; set; }
+    }
+
+    private enum Difficulty
+    {
+        Easy,
+        Medium,
+        Hard
     }
 
     [Fact]
@@ -193,5 +204,33 @@ public class SchemaTests
         Assert.Contains("\"response_format\":", json);
         Assert.Contains("\"type\":\"json_schema\"", json);
         Assert.Contains("\"strict\":true", json);
+    }
+
+    [Fact]
+    public void T09_Schema_Should_reference_enum_without_type_none()
+    {
+        var schema = SimpleJsonSchemaBuilder
+            .Create<Recipe>()
+            .Include<Ingredient>()
+            .Build(JSchemaFeatures.Default);
+
+        var difficulty = schema.JObject["properties"]?["difficulty"];
+
+        Assert.NotNull(difficulty);
+        Assert.Null(difficulty!["type"]);
+        Assert.Equal("#/definitions/Difficulty", difficulty["$ref"]?.ToString());
+    }
+
+    [Fact]
+    public void T10_Schema_Should_not_emit_type_none_for_referenced_property()
+    {
+        var schema = SimpleJsonSchemaBuilder
+            .Create<Recipe>()
+            .Include<Ingredient>()
+            .Build(JSchemaFeatures.Default);
+
+        var json = schema.JObject.ToString();
+
+        Assert.DoesNotContain("\"none\"", json);
     }
 }

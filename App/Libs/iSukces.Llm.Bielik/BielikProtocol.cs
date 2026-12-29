@@ -1,4 +1,5 @@
-﻿using iSukces.Llm.Bielik.Model;
+#pragma warning disable CS0618
+using iSukces.Llm.Bielik.Model;
 using iSukces.Llm.Common;
 using iSukces.Llm.Common.Domain;
 using iSukces.Llm.Common.Hosts;
@@ -130,3 +131,5 @@ public enum ServerType
     Unknown,
     LmStudio
 }
+
+#pragma warning restore CS0618

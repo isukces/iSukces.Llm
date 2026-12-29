@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 
@@ -14,10 +14,25 @@ public class JsonSchemaBuilder
 
     public JSchema Build()
     {
-        var jObject = new JObject
+        var jObject = new JObject();
+
+        // Referencja do definicji zastępuje cały opis - typ jest wtedy
+        // ustalany przez definicję, a nie przez ten element.
+        if (!string.IsNullOrEmpty(Reference))
         {
-            ["type"] = Type.ConvertToJsonString()
-        };
+            jObject["$ref"] = Reference;
+            return new JSchema(jObject);
+        }
+
+        // Element wskazujący definicję nie ma własnego typu - typ wynika
+        // z definicji, do której się odwołuje.
+        if (Type == JSchemaType.None && Items.Items.TryGetValue("$ref", out var reference))
+        {
+            jObject["$ref"] = reference;
+            return new JSchema(jObject);
+        }
+
+        jObject["type"] = Type.ConvertToJsonString();
         if (!string.IsNullOrEmpty(Description))
             jObject["description"] = Description;
 
@@ -96,12 +111,18 @@ public class JsonSchemaBuilder
 
     public void Ref(string refName)
     {
-        throw new NotImplementedException();
+        Reference = refName;
     }
 
     public JSchemaFeatures Features { get; }
 
     public string[]? Required { get; set; }
+
+    /// <summary>
+    ///     Referencja do definicji schematu. Gdy jest ustawiona, opis elementu
+    ///     jest zastąpiony samą referencją.
+    /// </summary>
+    public string? Reference { get; set; }
 
     public IReadOnlyDictionary<string, JSchema>? Properties { get; set; }
 

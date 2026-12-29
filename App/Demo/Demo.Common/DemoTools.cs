@@ -4,37 +4,14 @@ using iSukces.Llm.Common.Tools.Execution;
 
 namespace Demo.Common;
 
+/// <summary>
+///     Definicje narzędzi używane w przykładach. Definicja (opis przekazywany modelowi)
+///     jest oddzielona od mechanizmu wykonania.
+/// </summary>
 public static class DemoTools
 {
-    public static ToolDefinitionFunction CubeRoot()
-    {
-        return new ToolDefinitionFunction
-        {
-            Name        = "cube_root",
-            Description = "Calculates cube root of a number",
-            Invoke      = d =>
-            {
-                var n = d.GetDouble("a");
-                return Math.Pow(n, 1.0 / 3.0);
-            },
-            Parameters = new LlmToolParametersBuilder()
-                .WithParameterNumber("a", "Number to calculate cube root of", true)
-                .Build()
-        };
-    }
-
-    public static ToolDefinitionFunction GetDate()
-    {
-        return new ToolDefinitionFunction
-        {
-            Name        = "get_current_date",
-            Description = "Get current date",
-            Invoke      = _ => ToolResultValue.DateOnly(DateTime.Now)
-        };
-    }
-
     /// <summary>
-    ///     Definicja narzędzia w modelu domenowym - bez mechanizmu wykonania.
+    ///     Definicja narzędzia obliczającego pierwiastek sześcienny.
     /// </summary>
     public static ToolSpec CubeRootSpec()
     {
@@ -54,7 +31,15 @@ public static class DemoTools
     }
 
     /// <summary>
-    ///     Definicja narzędzia w modelu domenowym wraz z mechanizmem wykonania.
+    ///     Definicja narzędzia zwracającego bieżącą datę.
+    /// </summary>
+    public static ToolSpec GetDateSpec()
+    {
+        return new ToolSpec(new ToolName("get_current_date"), "Get current date");
+    }
+
+    /// <summary>
+    ///     Narzędzie obliczające pierwiastek sześcienny wraz z mechanizmem wykonania.
     /// </summary>
     public static IToolHandler CubeRootHandler()
     {
@@ -63,5 +48,13 @@ public static class DemoTools
             var n = d.GetDouble("a");
             return Math.Pow(n, 1.0 / 3.0);
         });
+    }
+
+    /// <summary>
+    ///     Narzędzie zwracające bieżącą datę wraz z mechanizmem wykonania.
+    /// </summary>
+    public static IToolHandler GetDateHandler()
+    {
+        return new ToolHandler(GetDateSpec(), _ => ToolResultValue.DateOnly(DateTime.Now));
     }
 }

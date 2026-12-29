@@ -1,3 +1,4 @@
+#pragma warning disable CS0618
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -194,3 +195,5 @@ public sealed class OpenAiProtocol : ILlmProtocol
         };
     }
 }
+
+#pragma warning restore CS0618

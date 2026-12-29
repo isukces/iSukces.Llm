@@ -86,10 +86,11 @@ public static class LlmHostProfiles
         | LlmHostCapabilities.Authentication
         | LlmHostCapabilities.Streaming,
         JSchemaFeatures.Default,
-        "0.5.x",
-        false,
+        "0.40.26",
         true,
-        "Natywne API nie przewiduje pola tool_choice. Odpowiedź strukturalna przekazywana jest w polu format.");
+        true,
+        "Natywne API nie przewiduje pola tool_choice. Odpowiedź strukturalna przekazywana jest w polu format. "
+        + "Wersja potwierdzona testem integracyjnym.");
 
     /// <summary>
     ///     Profil Ollama - wariant API zgodnego z OpenAI.
@@ -106,10 +107,11 @@ public static class LlmHostProfiles
         | LlmHostCapabilities.Authentication
         | LlmHostCapabilities.Streaming,
         JSchemaFeatures.DoNotUseReferences,
-        "0.5.x",
+        "0.40.26",
+        true,
         false,
-        false,
-        "Wariant udostępniany pod prefiksem /v1. Różni się od natywnego API kształtem odpowiedzi.");
+        "Wariant udostępniany pod prefiksem /v1. Różni się od natywnego API kształtem odpowiedzi. "
+        + "Wersja potwierdzona testem integracyjnym, możliwości w tym wariancie - nie.");
 
     /// <summary>
     ///     Profil Jan - lokalny serwer z API zgodnym z OpenAI.

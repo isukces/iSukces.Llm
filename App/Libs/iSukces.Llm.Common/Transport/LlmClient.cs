@@ -1,4 +1,5 @@
-﻿using System;
+#pragma warning disable CS0618
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net.Http;
@@ -411,3 +412,5 @@ public class LlmClient : IDisposable
         GC.SuppressFinalize(this);
     }
 }
+
+#pragma warning restore CS0618

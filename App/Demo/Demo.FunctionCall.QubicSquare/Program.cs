@@ -1,59 +1,62 @@
 ﻿using Demo.Common;
-using iSukces.Llm.Bielik;
 using iSukces.Llm.Common;
+using iSukces.Llm.Common.Domain;
 using iSukces.Llm.Common.Tools.Execution;
 
 namespace Demo.FunctionCall.QubicSquare;
 
+/// <summary>
+///     Cykl rozmowy z wywołaniem narzędzia pobierającego argumenty.
+/// </summary>
 internal static class Program
 {
     public static async Task Main(string[] args)
     {
         Console.WriteLine("Inspirowane filmem https://www.youtube.com/watch?v=wONdGWr8684");
-        var protocol = new BielikProtocol();
-        var client   = new LlmClient(DemoConfig.ApiUrl, protocol);
-        await QubicRootDemo(DemoConfig.Model, client, protocol);
+        DemoConfig.Configure(args);
+
+        using var client = DemoConfig.CreateClient();
+        var model = await DemoConfig.ResolveModelAsync(client);
+
+        await QubicRootDemo(model, client);
     }
 
-    private static async Task QubicRootDemo(string model, LlmClient client, BielikProtocol protocol)
+    private static async Task QubicRootDemo(string model, LlmClient client)
     {
-        var request = new ChatRequest
+        var spec = DemoTools.CubeRootSpec();
+        var executor = new ToolExecutor([DemoTools.CubeRootHandler()]);
+
+        var conversation = new Conversation(new LlmModelId(model),
+        [
+            ConversationMessage.System(DemoConfig.Sys),
+            ConversationMessage.User("Oblicz pierwiastek sześcienny z 987654321")
+        ])
         {
-            Model = model,
-            Messages =
-            [
-                ChatMessage.System(DemoConfig.Sys),
-                ChatMessage.User("Oblicz pierwiastek sześcienny z 987654321")
-            ]
-            // ToolChoice = ToolChoice.Auto - teraz to jest domyślne
+            Tools = [spec]
         };
-        request.Tools.Add(DemoTools.CubeRoot());
 
         Console.WriteLine("User:");
-        Console.WriteLine(request.Messages[^1].Content);
+        Console.WriteLine(conversation.Messages[^1].Content);
 
-        var obj    = await client.CallCompletions(request);
-        var choice = obj.Choices[0];
+        var response = await client.CallCompletionsAsync(conversation);
+        var choice = response.Choices[0];
 
-        if (choice.FinishReason == AiFinishReason.Stop)
+        if (choice.FinishReason.Kind == FinishReasonKind.Stop)
         {
             Console.WriteLine(choice.Message.Content);
             return;
         }
 
-        if (choice.FinishReason == AiFinishReason.ToolsCall)
+        if (choice.FinishReason.Kind == FinishReasonKind.ToolCalls)
         {
-            choice.Message.Content = "";
-            request.AppendMessage(choice.Message);
+            var assistant = new AssistantMessage(string.Empty, choice.Message.ToolCalls);
+            conversation = conversation.Append(assistant);
 
-            // Mechanizm wykonania jest wydzielony od definicji narzędzia.
-            var executor = LegacyToolExecutor.FromTools(request.Tools);
-            var results  = LegacyToolExecutor.Execute(executor, choice.Message.ToolCalls);
-            foreach (var result in results)
-                request.AppendMessage(result);
+            foreach (var result in executor.ExecuteMessages(assistant))
+                conversation = conversation.Append(result);
 
-            obj    = await client.CallCompletions(request);
-            choice = obj.Choices[0];
+            response = await client.CallCompletionsAsync(conversation);
+            choice = response.Choices[0];
         }
 
         Console.WriteLine("Agent:");

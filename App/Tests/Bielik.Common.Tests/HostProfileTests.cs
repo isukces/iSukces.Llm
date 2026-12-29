@@ -111,9 +111,12 @@ public class HostProfileTests
             Assert.False(string.IsNullOrWhiteSpace(host.Notes), host.Name);
         }
 
-        // Wersja hosta nie została potwierdzona testem integracyjnym - profil opisano
-        // na podstawie dokumentacji i testów offline.
-        Assert.All(LlmHostProfiles.All, x => Assert.False(x.VersionConfirmed, x.Name));
+        // Wersja hosta potwierdzona testem integracyjnym - Ollama 0.40.26.
+        // Pozostałe profile opisano na podstawie dokumentacji i testów offline.
+        var confirmed = LlmHostProfiles.All.Where(x => x.VersionConfirmed).ToArray();
+
+        Assert.Contains(LlmHostProfiles.Ollama, confirmed);
+        Assert.All(confirmed, x => Assert.False(string.IsNullOrWhiteSpace(x.HostVersion), x.Name));
     }
 
     [Fact]

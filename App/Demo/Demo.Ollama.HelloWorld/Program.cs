@@ -1,5 +1,6 @@
 using iSukces.Llm.Common;
 using iSukces.Llm.Common.Domain;
+using iSukces.Llm.Common.Hosts;
 using iSukces.Llm.Common.Protocols.Ollama;
 using iSukces.Llm.Common.Protocols.OpenAi;
 
@@ -30,7 +31,7 @@ internal static class Program
     {
         Console.WriteLine("=== Wariant natywny Ollama ===");
 
-        var protocol = new OllamaProtocol();
+        var protocol = new OllamaProtocol(LlmHostProfiles.Ollama);
         using var client = new LlmClient(LlmClientOptions.ForAddress(baseAddress), protocol);
 
         await PrintModelsAsync(client);
@@ -50,7 +51,7 @@ internal static class Program
         Console.WriteLine();
         Console.WriteLine("=== Wariant zgodny z API OpenAI ===");
 
-        var protocol = new OpenAiProtocol();
+        var protocol = new OpenAiProtocol(LlmHostProfiles.OllamaOpenAiCompatible);
         using var client = new LlmClient(LlmClientOptions.ForAddress(baseAddress + "/v1"), protocol);
 
         await PrintModelsAsync(client);

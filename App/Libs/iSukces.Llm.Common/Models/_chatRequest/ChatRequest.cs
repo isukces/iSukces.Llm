@@ -2,6 +2,11 @@
 
 namespace iSukces.Llm.Common;
 
+/// <summary>
+///     Dotychczasowy model żądania rozmowy. Zastąpiony przez model domenowy
+///     <see cref="Conversation" />. Typ pozostaje dostępny w celu etapowej migracji.
+/// </summary>
+[Obsolete("Użyj modelu domenowego Conversation. Typ zostanie usunięty w kolejnej wersji głównej.")]
 public class ChatRequest
 {
     public void AppendMessage(ChatMessage message)
@@ -12,6 +17,11 @@ public class ChatRequest
             Messages = Messages.Append(message).ToArray();
     }
 
+    /// <summary>
+    ///     Wykonuje wywołania narzędzi zgłoszone przez model i dołącza ich wyniki
+    ///     do rozmowy. Zastąpione przez <see cref="Tools.Execution.ToolExecutor" />.
+    /// </summary>
+    [Obsolete("Użyj ToolExecutor wraz z modelem domenowym rozmowy.")]
     public void EvaluateToolsCalls(ChatResponseMessage message)
     {
         foreach (var call in message.ToolCalls)

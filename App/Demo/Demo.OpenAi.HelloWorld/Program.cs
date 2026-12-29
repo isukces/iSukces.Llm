@@ -1,5 +1,6 @@
 using iSukces.Llm.Common;
 using iSukces.Llm.Common.Domain;
+using iSukces.Llm.Common.Hosts;
 using iSukces.Llm.Common.Protocols.OpenAi;
 using iSukces.Llm.Common.Streaming;
 
@@ -21,7 +22,7 @@ internal static class Program
         var model       = GetArgument(args, 1) ?? DefaultModel;
         var streaming   = args.Any(x => string.Equals(x, "--stream", StringComparison.OrdinalIgnoreCase));
 
-        var protocol = new OpenAiProtocol();
+        var protocol = new OpenAiProtocol(LlmHostProfiles.OpenAi);
         var options  = LlmClientOptions.ForAddress(baseAddress);
 
         // Token API przekazujemy przez zmienną środowiskową OPENAI_API_KEY.

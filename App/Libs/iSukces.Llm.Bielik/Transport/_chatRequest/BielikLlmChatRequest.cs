@@ -1,4 +1,5 @@
-﻿using iSukces.Llm.Common;
+#pragma warning disable CS0618
+using iSukces.Llm.Common;
 using iSukces.Llm.Common.Domain;
 using iSukces.Llm.Common.Schema;
 
@@ -183,3 +184,5 @@ internal sealed class BielikChatMessage : ChatMessage
     public string?           Name       { get; set; }
     public BielikToolCall[]? ToolCalls  { get; set; }
 }
+
+#pragma warning restore CS0618

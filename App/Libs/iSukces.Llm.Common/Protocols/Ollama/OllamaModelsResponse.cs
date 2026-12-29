@@ -18,9 +18,10 @@ internal sealed class OllamaModelsResponse
     {
         return Models.Select(x => new LlmModel
             {
-                Id      = x.Name,
-                Object  = "model",
-                OwnedBy = x.Details?.Family ?? string.Empty
+                Id           = x.Name,
+                Object       = "model",
+                OwnedBy      = x.Details?.Family ?? string.Empty,
+                Capabilities = x.Capabilities ?? []
             })
             .ToList();
     }
@@ -37,6 +38,12 @@ internal sealed class OllamaModel
     public long           Size       { get; set; }
     public string         Digest     { get; set; } = string.Empty;
     public OllamaDetails? Details    { get; set; }
+
+    /// <summary>
+    ///     Możliwości modelu, np. <c>completion</c>, <c>tools</c>, <c>embedding</c>.
+    ///     Pole pojawiło się w API Ollama w wersji 0.5.x.
+    /// </summary>
+    public string[]? Capabilities { get; set; }
 }
 
 /// <summary>

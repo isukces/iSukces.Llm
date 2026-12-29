@@ -1,0 +1,170 @@
+using System;
+using System.Linq;
+using System.Net;
+using System.Threading;
+using System.Threading.Tasks;
+using iSukces.Llm.Common;
+using iSukces.Llm.Common.Hosts;
+
+namespace Llm.Integration.Tests;
+
+/// <summary>
+///     Konfiguracja testów integracyjnych. Testy uruchamiają się wyłącznie wtedy, gdy
+///     wskazano hosta - domyślnie Ollama na lokalnym porcie 11434. Pozostałe hosty
+///     (LM Studio, Jan, llama.cpp, OpenAI) wymagają jawnego ustawienia zmiennych
+///     środowiskowych.
+/// </summary>
+public static class IntegrationSettings
+{
+    /// <summary>
+    ///     Nazwa zmiennej środowiskowej wybierającej rodzaj hosta.
+    /// </summary>
+    public const string HostVariable = "LLM_TEST_HOST";
+
+    /// <summary>
+    ///     Nazwa zmiennej środowiskowej z adresem bazowym hosta.
+    /// </summary>
+    public const string BaseAddressVariable = "LLM_TEST_BASE_URL";
+
+    /// <summary>
+    ///     Nazwa zmiennej środowiskowej z modelem używanym w testach.
+    /// </summary>
+    public const string ModelVariable = "LLM_TEST_MODEL";
+
+    /// <summary>
+    ///     Nazwa zmiennej środowiskowej z tokenem uwierzytelniającym.
+    /// </summary>
+    public const string ApiKeyVariable = "LLM_TEST_API_KEY";
+
+    /// <summary>
+    ///     Rodzaj hosta używany w testach. Domyślnie Ollama (natywny protokół).
+    /// </summary>
+    public static LlmHostKind HostKind => ParseHostKind(Environment.GetEnvironmentVariable(HostVariable));
+
+    /// <summary>
+    ///     Adres bazowy hosta. Domyślnie adres z profilu wybranego hosta.
+    /// </summary>
+    public static string BaseAddress
+    {
+        get
+        {
+            var value = Environment.GetEnvironmentVariable(BaseAddressVariable);
+            if (!string.IsNullOrWhiteSpace(value))
+                return value;
+
+            return LlmHostProfiles.Get(HostKind).DefaultBaseAddress;
+        }
+    }
+
+    /// <summary>
+    ///     Model używany w testach. Domyślnie pierwszy model udostępniany przez hosta.
+    /// </summary>
+    public static string? Model => Environment.GetEnvironmentVariable(ModelVariable);
+
+    /// <summary>
+    ///     Token uwierzytelniający. Brak tokenu oznacza brak nagłówka <c>Authorization</c>.
+    /// </summary>
+    public static string? ApiKey => Environment.GetEnvironmentVariable(ApiKeyVariable);
+
+    /// <summary>
+    ///     Tworzy klienta dla wybranego hosta. Protokół wynika z rodzaju hosta,
+    ///     więc nie można połączyć hosta z protokołem, którego nie udostępnia.
+    /// </summary>
+    public static LlmClient CreateClient()
+    {
+        var profile = LlmHostProfiles.Get(HostKind);
+        var protocol = LlmHostFactory.CreateProtocol(profile);
+
+        var options = LlmClientOptions.ForAddress(BaseAddress);
+        options.Timeout = TimeSpan.FromMinutes(5);
+
+        var apiKey = ApiKey;
+        if (!string.IsNullOrWhiteSpace(apiKey))
+            options.ApiKey = apiKey;
+
+        return new LlmClient(options, protocol);
+    }
+
+    /// <summary>
+    ///     Sprawdza, czy host odpowiada. Zwraca <c>null</c>, gdy host jest dostępny,
+    ///     a w przeciwnym razie opis przyczyny pominięcia testu.
+    /// </summary>
+    public static async Task<string?> CheckAvailabilityAsync()
+    {
+        try
+        {
+            using var client = CreateClient();
+            var models = await client.GetModelsAsync(CancellationToken.None);
+            return models.Count == 0 ? "Host nie udostępnia żadnego modelu." : null;
+        }
+        catch (Exception exception)
+        {
+            return $"Host nie jest dostępny: {exception.Message}";
+        }
+    }
+
+    /// <summary>
+    ///     Liczba ponowień żądania, gdy host zwróci błąd wewnętrzny. Niektóre hosty
+    ///     potrafią zakończyć się błędem przy pierwszym żądaniu po restarcie.
+    /// </summary>
+    public const int RetryCount = 2;
+
+    /// <summary>
+    ///     Wykonuje operację na kliencie, powtarzając ją przy błędzie wewnętrznym hosta.
+    ///     Błędy klienta (4xx) nie są powtarzane - oznaczają błąd w żądaniu.
+    /// </summary>
+    public static async Task<T> ExecuteWithRetryAsync<T>(Func<LlmClient, Task<T>> operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+
+        for (var attempt = 0; ; attempt++)
+        {
+            using var client = CreateClient();
+
+            try
+            {
+                return await operation(client).ConfigureAwait(false);
+            }
+            catch (LlmTransportException exception) when (
+                attempt < RetryCount && exception.StatusCode == HttpStatusCode.InternalServerError)
+            {
+                // Host nie jest gotowy - czekamy i próbujemy ponownie.
+                await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Zwraca model do testów - z konfiguracji albo pierwszego modelu rozmawiającego
+    ///     udostępnianego przez hosta. Modele przeznaczone wyłącznie do embeddingów
+    ///     nie nadają się do rozmowy, więc są pomijane.
+    /// </summary>
+    public static async Task<string> ResolveModelAsync()
+    {
+        var configured = Model;
+        if (!string.IsNullOrWhiteSpace(configured))
+            return configured;
+
+        using var client = CreateClient();
+        var models = await client.GetModelsAsync(CancellationToken.None);
+        if (models.Count == 0)
+            throw new InvalidOperationException("Host nie udostępnia żadnego modelu.");
+
+        var chatModels = models.Where(x => x.Supports("completion")).ToArray();
+        if (chatModels.Length > 0)
+            return chatModels[0].Id;
+
+        return models[0].Id;
+    }
+
+    private static LlmHostKind ParseHostKind(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return LlmHostKind.Ollama;
+
+        if (Enum.TryParse<LlmHostKind>(value, true, out var kind))
+            return kind;
+
+        throw new InvalidOperationException($"Nieznany rodzaj hosta: {value}");
+    }
+}

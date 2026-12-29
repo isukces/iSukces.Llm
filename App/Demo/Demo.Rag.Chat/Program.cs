@@ -1,33 +1,36 @@
 ﻿using System.Text;
 using Demo.Common;
-using iSukces.Llm.Bielik;
 using iSukces.Llm.Common;
+using iSukces.Llm.Common.Domain;
 using iSukces.Llm.Common.Embeddings;
 using Weaviate.Client;
 using Weaviate.Client.Models;
 
 namespace Demo.Rag;
 
+/// <summary>
+///     Rozmowa z kontekstem pobranym z bazy wektorowej.
+/// </summary>
 internal static class Program
 {
     public static async Task Main(string[] args)
     {
-        var protocol = new BielikProtocol();
-        var client   = new LlmClient(DemoConfig.ApiUrl, protocol);
+        DemoConfig.Configure(args);
 
-        //await GetDateDemo(DemoConfig.Model, client, protocol);
+        using var client = DemoConfig.CreateClient();
+        var model = await DemoConfig.ResolveModelAsync(client);
 
         var question = "czym jest ruff?";
         Console.WriteLine("User:");
         Console.WriteLine(question);
 
         Console.WriteLine("--- Odpowiedź bez RAG");
-        await Ask(question, client, []);
+        await Ask(question, model, client, []);
 
         var embedding = await CalculateEmbedding(question);
         var documents = await FindDocuments(embedding);
         Console.WriteLine("--- Odpowiedź z RAG");
-        await Ask(question, client, documents);
+        await Ask(question, model, client, documents);
         return;
 
         static async Task<float[]> CalculateEmbedding(string question)
@@ -65,7 +68,7 @@ internal static class Program
             return documents;
         }
 
-        static async Task Ask(string question, LlmClient client, DocumentInfo[] documents)
+        static async Task Ask(string question, string model, LlmClient client, DocumentInfo[] documents)
         {
             if (documents.Length > 0)
             {
@@ -81,20 +84,16 @@ internal static class Program
                 question = sb.ToString();
             }
 
-            var request = new ChatRequest
-            {
-                Model = DemoConfig.Model,
-                Messages =
-                [
-                    ChatMessage.System("Jesteś ekspertem od analizy dokumentacji i wyjaśniania definicji"),
-                    ChatMessage.User(question)
-                ]
-            };
+            var conversation = new Conversation(new LlmModelId(model),
+            [
+                ConversationMessage.System("Jesteś ekspertem od analizy dokumentacji i wyjaśniania definicji"),
+                ConversationMessage.User(question)
+            ]);
 
-            var obj    = await client.CallCompletions(request);
-            var choice = obj.Choices[0];
+            var response = await client.CallCompletionsAsync(conversation);
+            var choice = response.Choices[0];
 
-            if (choice.FinishReason != AiFinishReason.Stop)
+            if (choice.FinishReason.Kind != FinishReasonKind.Stop)
                 throw new InvalidOperationException("Nieznana przyczyna zakończenia " + choice.FinishReason);
             Console.WriteLine(choice.Message.Content);
         }

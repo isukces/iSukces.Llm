@@ -1,3 +1,4 @@
+#pragma warning disable CS0618
 using System.Collections.Generic;
 using System.Linq;
 using iSukces.Llm.Common.Domain;
@@ -216,3 +217,5 @@ public static class ConversationAdapters
         return null;
     }
 }
+
+#pragma warning restore CS0618

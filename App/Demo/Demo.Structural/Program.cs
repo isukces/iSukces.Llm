@@ -1,44 +1,52 @@
 ﻿using Demo.Common;
 using Demo.Structural.Model;
-using iSukces.Llm.Bielik;
 using iSukces.Llm.Common;
+using iSukces.Llm.Common.Domain;
 using iSukces.Llm.Common.Schema;
 using Newtonsoft.Json;
 
 namespace Demo.Structural;
 
+/// <summary>
+///     Odpowiedź strukturalna - model zwraca obiekt JSON zgodny ze schematem.
+///     Schemat jest generowany przez generator schematów, a sposób jego przekazania
+///     do hosta zależy od protokołu.
+/// </summary>
 internal static class Program
 {
     public static async Task Main(string[] args)
     {
         // na podstawie // https://www.youtube.com/watch?v=Q9U3NUgCLt0
-        var protocol = new BielikProtocol(DemoConfig.ServerType);
-        var client   = new LlmClient(DemoConfig.ApiUrl, protocol);
+        DemoConfig.Configure(args);
+
+        using var client = DemoConfig.CreateClient();
+        var model = await DemoConfig.ResolveModelAsync(client);
+
+        var profile = DemoConfig.HostProfile;
 
         var schema = SimpleJsonSchemaBuilder
             .Create<Recipe>()
             .Include<Ingredient>()
-            .Build(protocol.GetFeatures());
+            .Build(profile.SchemaFeatures);
 
-        var request = new ChatRequest
+        var conversation = new Conversation(new LlmModelId(model),
+        [
+            ConversationMessage.System(SampleData.SystemPrompt),
+            ConversationMessage.User(SampleData.Krokiety)
+        ])
         {
-            Model = DemoConfig.Model,
-            Messages =
-            [
-                ChatMessage.System(SampleData.SystemPrompt),
-                ChatMessage.User(SampleData.Krokiety)
-            ],
-            ExtraBody   = new ExtraBodyGuidedJson(schema),
-            Temperature = 0
+            ResponseFormat = new ResponseFormat(schema),
+            Temperature    = 0
         };
 
-        var obj    = await client.CallCompletions(request);
-        var choice = obj.Choices[0];
+        var response = await client.CallCompletionsAsync(conversation);
+        var choice = response.Choices[0];
 
-        if (choice.FinishReason == AiFinishReason.Stop)
+        if (choice.FinishReason.Kind == FinishReasonKind.Stop)
         {
             var content = choice.Message.Content;
             Console.WriteLine(content);
+
             var recipe        = JsonConvert.DeserializeObject<Recipe>(content, LlmJsonUtils.CreateSettings());
             var wellFormatted = JsonConvert.SerializeObject(recipe, LlmJsonUtils.CreateSettings(Formatting.Indented));
             Console.WriteLine(wellFormatted);
