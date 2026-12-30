@@ -143,13 +143,13 @@ public sealed class IntegrationRunOptions
     /// </summary>
     public static IntegrationRunOptions FromEnvironment()
     {
-        var mode = ParseMode(Environment.GetEnvironmentVariable(ModeVariable));
-        var hosts = ParseHosts(Environment.GetEnvironmentVariable(ModeHostsVariable));
-        var scenarios = ParseScenarios(Environment.GetEnvironmentVariable(ScenariosVariable));
-        var model = Environment.GetEnvironmentVariable(ModelVariable);
-        var modelAlias = Environment.GetEnvironmentVariable(ModelAliasVariable);
+        var mode = ParseMode(EnvironmentOverride.GetEnvironmentVariable(ModeVariable));
+        var hosts = ParseHosts(EnvironmentOverride.GetEnvironmentVariable(ModeHostsVariable));
+        var scenarios = ParseScenarios(EnvironmentOverride.GetEnvironmentVariable(ScenariosVariable));
+        var model = EnvironmentOverride.GetEnvironmentVariable(ModelVariable);
+        var modelAlias = EnvironmentOverride.GetEnvironmentVariable(ModelAliasVariable);
 
-        var recordingsRoot = Environment.GetEnvironmentVariable(RecordingsRootVariable);
+        var recordingsRoot = EnvironmentOverride.GetEnvironmentVariable(RecordingsRootVariable);
         if (string.IsNullOrWhiteSpace(recordingsRoot))
             recordingsRoot = DefaultRecordingsRoot();
 

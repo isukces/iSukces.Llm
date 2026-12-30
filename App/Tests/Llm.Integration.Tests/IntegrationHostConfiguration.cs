@@ -54,11 +54,11 @@ public sealed class IntegrationHostConfiguration
         string baseAddressVariable,
         string apiKeyVariable)
     {
-        var baseAddress = Environment.GetEnvironmentVariable(baseAddressVariable);
+        var baseAddress = EnvironmentOverride.GetEnvironmentVariable(baseAddressVariable);
         if (string.IsNullOrWhiteSpace(baseAddress))
             baseAddress = LlmHostProfiles.Get(kind).DefaultBaseAddress;
 
-        var apiKey = Environment.GetEnvironmentVariable(apiKeyVariable);
+        var apiKey = EnvironmentOverride.GetEnvironmentVariable(apiKeyVariable);
 
         return new IntegrationHostConfiguration(kind, baseAddress, apiKey);
     }

@@ -127,4 +127,9 @@ public sealed class IntegrationScenario
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         return ConversationFactory(profile, model);
     }
+
+    public override string ToString()
+    {
+        return $"{HostKind} {Model} {Description}";
+    }
 }

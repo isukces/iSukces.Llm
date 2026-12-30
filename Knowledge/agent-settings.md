@@ -1,0 +1,1 @@
+domain-expert=Właściciel projektu i autor bibliotek LLM

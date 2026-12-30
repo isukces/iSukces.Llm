@@ -37,7 +37,7 @@ public static class IntegrationSettings
     /// <summary>
     ///     Rodzaj hosta używany w testach. Domyślnie Ollama (natywny protokół).
     /// </summary>
-    public static LlmHostKind HostKind => ParseHostKind(Environment.GetEnvironmentVariable(HostVariable));
+    public static LlmHostKind HostKind => ParseHostKind(EnvironmentOverride.GetEnvironmentVariable(HostVariable));
 
     /// <summary>
     ///     Konfiguracja trybu pracy testów integracyjnych.

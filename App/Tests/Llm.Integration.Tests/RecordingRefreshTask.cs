@@ -32,14 +32,15 @@ public class RecordingRefreshTask
     [Fact]
     public async Task T01_Should_Refresh_Recordings_Of_Requested_Host()
     {
-        var hostValue = Environment.GetEnvironmentVariable(RefreshHostVariable);
+        var hostValue = EnvironmentOverride.GetEnvironmentVariable(RefreshHostVariable);
         if (string.IsNullOrWhiteSpace(hostValue))
             Assert.Skip($"Zmienna {RefreshHostVariable} nie wskazuje hosta do odświeżenia.");
 
         if (!Enum.TryParse<LlmHostKind>(hostValue, true, out var hostKind))
             throw new InvalidOperationException($"Nieznany rodzaj hosta: {hostValue}");
 
-        var mode = ParseMode(Environment.GetEnvironmentVariable(RefreshModeVariable));
+        var variable = EnvironmentOverride.GetEnvironmentVariable(RefreshModeVariable);
+        var mode     = ParseMode(variable);
 
         var options = IntegrationRunOptions.FromEnvironment();
         var store = new LlmRecordingStore(options.RecordingsRoot);

@@ -29,7 +29,7 @@ public class RecordingFreshnessTask
     [Fact]
     public void T01_Should_Report_Recordings_Freshness()
     {
-        var enabled = Environment.GetEnvironmentVariable(FreshnessVariable);
+        var enabled = EnvironmentOverride.GetEnvironmentVariable(FreshnessVariable);
         if (string.IsNullOrWhiteSpace(enabled))
             Assert.Skip($"Zmienna {FreshnessVariable} nie włącza raportu świeżości.");
 
@@ -39,7 +39,7 @@ public class RecordingFreshnessTask
         var analyzer = new LlmRecordingFreshnessAnalyzer(store, freshnessOptions);
         var reporter = new IntegrationFreshnessReporter(analyzer);
 
-        var hostValue = Environment.GetEnvironmentVariable(FreshnessHostVariable);
+        var hostValue = EnvironmentOverride.GetEnvironmentVariable(FreshnessHostVariable);
         var report = CreateReport(reporter, hostValue);
 
         Console.WriteLine(reporter.Format(report));
